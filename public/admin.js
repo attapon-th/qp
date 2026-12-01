@@ -10,7 +10,7 @@ for (const [setting, button] of roomSettings) {
 }
 const adminFeedback = document.getElementById("admin-feedback");
 const adminControls = ["admin-play", "admin-pause", "admin-skip", "admin-volume", "admin-volume-toggle",
-  "admin-settings", "admin-auto-queue", "admin-cooldown", "admin-clear"].map(id => document.getElementById(id));
+  "admin-auto-queue", "admin-cooldown", "admin-clear"].map(id => document.getElementById(id));
 const queueIcons = {
   playNow: '<path d="m8 5 11 7-11 7Z"/>',
   moveUp: '<path d="m5 12 7-7 7 7M12 5v14"/>',
@@ -84,7 +84,6 @@ function renderAdmin() {
   if (!adminAuthenticated) {
     closeQueueMenu(false);
     closeVolume();
-    if (settingsDrawer.open) settingsDrawer.close();
   }
   // Keep the DOM order during a pointer drag; server validation handles concurrent edits.
   if (draggingId) return;
@@ -337,15 +336,9 @@ volumeToggle.onclick = () => {
   if (!volumePanel.hidden) document.getElementById("admin-volume").focus();
 };
 document.getElementById("admin-settings").onclick = () => {
-  if (!adminAuthenticated) return;
   closeQueueMenu(false);
   closeVolume();
   settingsDrawer.showModal();
-};
-settingsDrawer.onclick = event => {
-  if (event.target !== settingsDrawer) return;
-  const rect = settingsDrawer.getBoundingClientRect();
-  if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) settingsDrawer.close();
 };
 document.addEventListener("pointerdown", event => {
   if (!queueMenu.hidden && !queueMenu.contains(event.target) && !queueButton(queueMenuId)?.contains(event.target)) closeQueueMenu(false);

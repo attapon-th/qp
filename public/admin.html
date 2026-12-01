@@ -28,7 +28,7 @@
     </div></div>
     <div class="header-actions">
       <p id="connection" class="connection-dot" role="status" aria-live="polite" data-status="connecting" data-i18n-title="connecting" data-i18n-aria-label="connecting"><span class="sr-only" data-i18n="connecting"></span></p>
-      <button id="admin-settings" class="icon-button" type="button" data-i18n-title="settings" data-i18n-aria-label="settings" aria-haspopup="dialog" disabled><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 3-1 3-3 1-2 3 2 2-1 3 3 2 1 3h4l1-3 3-1 2-3-2-2 1-3-3-2-1-3Z"/><circle cx="12" cy="12" r="3"/></svg></button>
+      <button id="admin-settings" class="icon-button" type="button" data-i18n-title="settings" data-i18n-aria-label="settings" aria-haspopup="dialog" aria-controls="settings-drawer"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 6h4m4 0h8M4 12h8m4 0h4M4 18h3m4 0h9"/><circle cx="10" cy="6" r="2"/><circle cx="14" cy="12" r="2"/><circle cx="9" cy="18" r="2"/></svg></button>
     </div>
   </header>
   <p id="admin-title" class="sr-only" data-i18n="admin"></p>
@@ -119,6 +119,7 @@
     <button id="admin-clear" type="button" hidden data-i18n-title="clear" data-i18n-aria-label="clear" disabled><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></svg><span data-i18n="clear"></span></button>
     </div>
     <p class="settings-hint" data-i18n="cooldownHelp"></p>
+    <button id="leave-room" type="button"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H4v16h6m4-13 5 5-5 5m5-5H9"/></svg><span data-i18n="leaveRoom">ออกจากห้อง</span></button>
   </dialog>
   <div id="queue-menu" class="action-menu" role="menu" data-i18n-aria-label="songActions" hidden></div>
 

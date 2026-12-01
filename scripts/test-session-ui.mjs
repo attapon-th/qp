@@ -85,10 +85,22 @@ assert.equal(await entry.run("Room.ready"), false);
 assert.equal(entry.nodes.get("room-welcome").hidden, false);
 assert.equal(entry.nodes.get("room-join").hidden, true);
 assert.equal(entry.nodes.get("start-btn").focused, true);
-assert.equal(entry.nodes.get("room-code").inputmode, "numeric");
-assert.equal(entry.nodes.get("room-code").pattern, "[1-9][0-9]{2}");
-assert.equal(entry.nodes.get("room-code").maxlength, "3");
+const roomCodeInput = entry.nodes.get("room-code");
+assert.equal(roomCodeInput.type, "number");
+assert.equal(roomCodeInput.inputmode, "numeric");
+assert.equal(roomCodeInput.min, "100");
+assert.equal(roomCodeInput.max, "999");
+assert.equal(roomCodeInput.step, "1");
 assert.equal(entry.nodes.has("room-options"), false);
+for (const mode of ["player", "queue"]) {
+  openEntry(entry, mode);
+  for (const value of ["", "99", "0123", "1000", "1e2", "123.0", "abc"]) {
+    roomCodeInput.value = value;
+    await submit(entry);
+    assert.match(entry.nodes.get("room-error").textContent, /เลขห้อง 3 หลัก/);
+  }
+}
+assert.equal(entry.requests.length, 0, "Invalid room numbers do not reach the API");
 entry.run("Room.onJoined = () => { globalThis.opened = true; }");
 await enterNumber(entry, "player");
 assert.equal(entry.run("globalThis.opened"), true);

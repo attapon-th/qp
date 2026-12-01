@@ -6,6 +6,7 @@ import { createContext, runInContext } from "node:vm";
 const publicDir = new URL("../public/", import.meta.url);
 const html = readFileSync(new URL("host.html", publicDir), "utf8");
 assert.equal(html.includes('href="/admin"'), false, "Admin link belongs on Guest only");
+assert.doesNotMatch(html, /type="range"/, "Player has no volume slider");
 assert.equal(readFileSync(new URL("guest.html", publicDir), "utf8").includes('href="/admin"'), false);
 
 for (const earlyReady of [false, true]) {
@@ -28,7 +29,7 @@ for (const earlyReady of [false, true]) {
         const classes = new Set();
         const attributes = new Map();
         nodes.set(id, {
-        id, tagName: id === "player-wrap" ? "DIV" : id.includes("input") || id === "volume" ? "INPUT" : "BUTTON", dataset: {},
+        id, tagName: id === "player-wrap" ? "DIV" : id.includes("input") ? "INPUT" : "BUTTON", dataset: {},
         children: [], handlers: {},
         set innerHTML(value) { this.children = []; this.markup = value; },
         get innerHTML() { return this.markup; },
@@ -193,8 +194,7 @@ for (const earlyReady of [false, true]) {
   assert.equal(document.getElementById("stage").classList.contains("no-sidebar"), true);
   runInContext('latestState.showPlayerQr = true; latestState.showPlayerQueue = true; render();', context);
   const skip = document.getElementById("skip");
-  const volume = document.getElementById("volume");
-  for (const [index, node] of [play, skip, volume].entries()) {
+  for (const [index, node] of [play, skip, exitButton].entries()) {
     node.visible = true;
     node.rect = { left: index * 70, top: 100, width: 44, height: 44 };
   }
@@ -206,8 +206,9 @@ for (const earlyReady of [false, true]) {
   press("Enter", { repeat: true });
   assert.equal(messages.length, before + 1, "Holding OK must not skip repeatedly");
   press("ArrowRight");
-  assert.equal(document.activeElement, volume);
-  assert.equal(press("ArrowLeft").defaultPrevented, undefined, "Slider retains native volume keys");
+  assert.equal(document.activeElement, exitButton);
+  press("ArrowLeft");
+  assert.equal(document.activeElement, skip);
   play.focus();
   const keyboardBefore = messages.length;
   press("b", { keyCode: 66 });

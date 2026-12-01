@@ -9,6 +9,25 @@
 .session-panel :focus-visible { outline: 3px solid #e8bc62; outline-offset: 3px; }
 #room-error { color: #ffcca6; overflow-wrap: anywhere; }
 
+.settings-drawer {
+  position: fixed;
+  inset: 0 0 0 auto;
+  margin: 0;
+  width: min(400px, 100%);
+  height: 100dvh;
+  max-height: none;
+  max-width: 100%;
+  padding: max(24px, env(safe-area-inset-top)) 20px max(24px, env(safe-area-inset-bottom));
+  border: 0;
+  border-left: 1px solid var(--line);
+  background: var(--card);
+  color: var(--text);
+}
+.settings-drawer::backdrop { background: #100b16b3; }
+.drawer-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 24px; }
+.settings-actions button, #leave-room { display: flex; align-items: center; gap: 12px; padding: 12px; text-align: left; }
+#leave-room { width: 100%; color: var(--red); }
+
 body[data-screen="player"][data-room-active="false"] { overflow-y: auto; }
 .session-panel.player-entry { position: fixed; inset: 0; z-index: 50; display: flex; flex-direction: column; align-items: center; justify-content: safe center; gap: 12px; margin: 0; padding: 24px 24px calc(72px + env(safe-area-inset-bottom)); max-width: none; border: 0; border-radius: 0; overflow-y: auto; background: linear-gradient(160deg, var(--bg-a), var(--bg-b)); font-family: var(--sans); }
 .player-entry > * { flex: 0 0 auto; }

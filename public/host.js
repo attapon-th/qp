@@ -11,6 +11,13 @@ let playbackTarget = null;
 let appliedPaused = null;
 let latestState = { nowPlaying: null, queue: [] };
 let qrReady = false;
+let localPanelMode = null;
+const panelModes = [
+  { showQr: true, showQueue: true, label: "showPlayerPanels" },
+  { showQr: false, showQueue: true, label: "hidePlayerQr" },
+  { showQr: true, showQueue: false, label: "hidePlayerQueue" },
+  { showQr: false, showQueue: false, label: "hidePlayerPanels" },
+];
 let ws = null;
 let completedOffline = [];
 let completedSentCount = 0;
@@ -87,6 +94,7 @@ function connectWs() {
       if (recovering) return;
       if (pendingCompletion && (pendingCompletion.id !== msg.state.nowPlaying?.id ||
           pendingCompletion.videoId !== msg.state.nowPlaying?.videoId)) pendingCompletion = null;
+      if (roomPanelMode(latestState) !== roomPanelMode(msg.state)) localPanelMode = null;
       latestState = msg.state;
       render(); syncPlayer();
     },
@@ -160,8 +168,6 @@ window.onYouTubeIframeAPIReady = function () {
 function syncPlayer() {
   if (!started || !playerReady) return;
   player.setVolume(latestState.volume ?? 60);
-  document.getElementById("volume").value = latestState.volume ?? 60;
-  document.getElementById("volume").style.setProperty("--vol", `${latestState.volume ?? 60}%`);
   const np = latestState.nowPlaying;
   const idle = document.getElementById("idle");
 
@@ -229,7 +235,7 @@ function render() {
     ? [np.channel, np.autoQueued && t("autoQueued"), np.addedBy && t("requester", { name: np.addedBy })].filter(Boolean).join(" · ")
     : "";
 
-  if (latestState.showPlayerQueue === false) return;
+  if (document.getElementById("player-queue-card").hidden) return;
   const queue = latestState.queue || [];
   document.getElementById("queue-count").textContent = queue.length;
   const ul = document.getElementById("queue");
@@ -265,16 +271,27 @@ function render() {
   }
 }
 
+function roomPanelMode(state) {
+  return panelModes.findIndex(({ showQr, showQueue }) =>
+    showQr === (state.showPlayerQr !== false) && showQueue === (state.showPlayerQueue !== false));
+}
+
+function nextPanelMode() {
+  return ((localPanelMode ?? roomPanelMode(latestState)) + 1) % panelModes.length;
+}
+
 function renderPlayerPanels() {
   const sidebar = document.getElementById("player-sidebar");
   const qrCard = document.getElementById("qr-card");
   const queueCard = document.getElementById("player-queue-card");
-  const showQr = latestState.showPlayerQr !== false;
-  if (latestState.showPlayerQueue === false && queueCard.contains(document.activeElement)) {
-    document.getElementById("skip").focus();
+  const { showQr, showQueue } = panelModes[localPanelMode ?? roomPanelMode(latestState)];
+  if (!showQueue && queueCard.contains(document.activeElement)) {
+    panelsButton.focus();
   }
+  panelsButton.title = t(panelModes[nextPanelMode()].label);
+  panelsButton.setAttribute("aria-label", panelsButton.title);
   qrCard.hidden = !showQr || !qrReady;
-  queueCard.hidden = latestState.showPlayerQueue === false;
+  queueCard.hidden = !showQueue;
   sidebar.hidden = qrCard.hidden && queueCard.hidden;
   document.getElementById("stage").classList.toggle("no-sidebar", sidebar.hidden);
   document.getElementById("request-hint").textContent =
@@ -295,6 +312,7 @@ function updatePlayPauseIcon() {
 // ---- Controls ---------------------------------------------------------
 const playerWrap = document.getElementById("player-wrap");
 const fullscreenButton = document.getElementById("fullscreen");
+const panelsButton = document.getElementById("player-panels");
 const exitButton = document.getElementById("exit-room");
 const exitDialog = document.getElementById("exit-dialog");
 function cancelExit() {
@@ -405,7 +423,7 @@ function handleHostKey(e) {
     handleEntryKey(e, key, target);
     return;
   }
-  const textInput = target?.matches('input:not([type="range"]), textarea, [contenteditable="true"]');
+  const textInput = target?.matches('input, textarea, [contenteditable="true"]');
   if (["Escape", "Back", "BrowserBack", "GoBack", "Backspace"].includes(key) && (exitDialog.open || isVideoFullscreen())) {
     e.preventDefault();
     if (!e.repeat) {
@@ -416,7 +434,6 @@ function handleHostKey(e) {
   }
   if (e.defaultPrevented || textInput) return;
   if (key.startsWith("Arrow")) {
-    if (target?.id === "volume" && ["ArrowLeft", "ArrowRight"].includes(key)) return;
     e.preventDefault();
     const controls = exitDialog.open ? visibleControls(exitDialog.querySelectorAll("button"))
       : isVideoFullscreen() ? [playerWrap] : visibleControls(document.querySelectorAll("button, input"));
@@ -452,6 +469,10 @@ function wireControls() {
     send({ type: latestState.paused ? "play" : "pause" });
   };
   document.getElementById("skip").onclick = () => send({ type: "skip" });
+  panelsButton.onclick = () => {
+    localPanelMode = nextPanelMode();
+    render();
+  };
   exitButton.onclick = () => {
     if (typeof exitDialog.showModal === "function") exitDialog.showModal();
     else if (window.confirm(t("confirmExitPlayer"))) Room.leave();
@@ -464,13 +485,6 @@ function wireControls() {
   document.getElementById("confirm-exit").onclick = () => {
     exitDialog.close();
     Room.leave();
-  };
-  const volEl = document.getElementById("volume");
-  const paintVol = () => volEl.style.setProperty("--vol", `${volEl.value}%`);
-  paintVol();
-  volEl.oninput = () => {
-    paintVol();
-    send({ type: "setVolume", volume: Number(volEl.value) });
   };
   document.addEventListener("keydown", handleHostKey);
 }
@@ -497,6 +511,7 @@ function openPlayer() {
   autoplayBlocked = false;
   document.getElementById("playpause").classList.remove("needs-play");
   qrReady = false;
+  localPanelMode = null;
   document.getElementById("player-status").textContent = "";
   document.getElementById("player-room-label").textContent = t("roomCode", { code: Room.code });
   currentVideoId = null;

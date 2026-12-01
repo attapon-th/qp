@@ -12,10 +12,11 @@ const Room = (() => {
   let authenticated = false;
   const panel = document.createElement("section");
   panel.className = `session-panel${isPlayer ? " player-entry" : ""}`;
+  const roomCodeAttributes = isPlayer ? 'type="number" min="100" max="999" step="1"' : 'type="text" pattern="[1-9][0-9]{2}" maxlength="3"';
   const joinForm = `
     <form id="room-join"${isPlayer ? " hidden" : ""} aria-labelledby="join-room-title">
       <h2 id="join-room-title">${t("joinRoom")}</h2>
-      <label>${t("roomNumber")} <input id="room-code" type="text" inputmode="numeric" pattern="[1-9][0-9]{2}" maxlength="3" autocomplete="off" required></label>
+      <label>${t("roomNumber")} <input id="room-code" ${roomCodeAttributes} inputmode="numeric" autocomplete="off" required></label>
       <button type="submit">${t("enterRoom")}</button>
     </form>`;
   panel.innerHTML = `
@@ -34,9 +35,21 @@ const Room = (() => {
     <p id="room-retry" role="status" aria-live="polite"></p>`;
   document.body.prepend(panel);
   const node = (id) => document.getElementById(id);
+  const roomCodeInput = node("room-code");
+  const settingsDrawer = isPlayer ? null : node("settings-drawer");
+  if (settingsDrawer) {
+    const guestSettings = node("guest-settings");
+    if (guestSettings) guestSettings.onclick = () => settingsDrawer.showModal();
+    node("leave-room").onclick = leave;
+    settingsDrawer.onclick = (event) => {
+      if (event.target !== settingsDrawer) return;
+      const rect = settingsDrawer.getBoundingClientRect();
+      if (event.clientX < rect.left || event.clientX > rect.right || event.clientY < rect.top || event.clientY > rect.bottom) settingsDrawer.close();
+    };
+  }
   if (content) content.hidden = true;
   document.body.dataset.roomActive = "false";
-  node("room-code").value = params.get("room") || "";
+  roomCodeInput.value = params.get("room") || "";
   const key = (id, player) => `music-session:${id}:${player ? "player" : "member"}`;
   const credentialStorage = (player) => player ? sessionStorage : localStorage;
   if (isPlayer) localStorage.removeItem("music-last-player");
@@ -79,6 +92,7 @@ const Room = (() => {
       credentialStorage(current.role === "player").removeItem(key(current.sessionId, current.role === "player"));
     }
     current = null;
+    if (settingsDrawer?.open) settingsDrawer.close();
     handlers?.onEnd?.();
     socket?.close();
     panel.hidden = false;
@@ -86,11 +100,15 @@ const Room = (() => {
     if (content) content.hidden = true;
     if (isPlayer) {
       setEntryMode(null);
-      node("room-code").value = "";
+      roomCodeInput.value = "";
       node("start-btn").focus();
     }
     node("room-error").textContent = message;
     if (screen === "player") history.replaceState(null, "", "/");
+  }
+  function leave() {
+    end("", isPlayer);
+    if (!isPlayer) location.replace("/");
   }
   function unavailable(message) {
     authenticated = false;
@@ -196,7 +214,7 @@ const Room = (() => {
     joinSubmit.textContent = t(mode === "player" ? "createOrJoin" : "enterRoom");
     node("room-error").textContent = mode === "queue" && Date.now() < queueRetryUntil ? missingRoomMessage : "";
     countdown();
-    if (mode) node("room-code").focus();
+    if (mode) roomCodeInput.focus();
   }
   async function runEntry(action, mode) {
     if (busy || Date.now() < Math.max(retryUntil, mode === "queue" ? queueRetryUntil : 0)) return;
@@ -221,7 +239,7 @@ const Room = (() => {
   function openPlayer(member) {
     remember(member);
     setEntryMode(null);
-    node("room-code").value = "";
+    roomCodeInput.value = "";
     applyState({ role: "player" });
     history.replaceState(null, "", url("player"));
     Room.onJoined?.(); // Keep the creation gesture in this document for browser audio.
@@ -229,8 +247,13 @@ const Room = (() => {
   joinFormNode.onsubmit = (event) => {
     event.preventDefault();
     if (isPlayer && !entryMode) return;
+    const code = roomCodeInput.value;
+    if (!/^[1-9][0-9]{2}$/.test(code)) {
+      node("room-error").textContent = t("invalidRoomNumber");
+      roomCodeInput.focus();
+      return;
+    }
     return runEntry(async () => {
-      const code = node("room-code").value;
       if (entryMode === "player") {
         const sum = [...code].reduce((total, digit) => total + Number(digit), 0);
         openPlayer(await post("/api/sessions", { code: `${code}${sum}` }));
@@ -241,6 +264,12 @@ const Room = (() => {
     }, entryMode);
   };
   if (isPlayer) {
+    roomCodeInput.onbeforeinput = (event) => {
+      if (event.data && /\D/.test(event.data)) event.preventDefault();
+    };
+    roomCodeInput.oninput = () => {
+      if (roomCodeInput.validity.badInput || /\D/.test(roomCodeInput.value)) roomCodeInput.value = "";
+    };
     playerEntry.onclick = () => setEntryMode("player");
     queueEntry.onclick = () => setEntryMode("queue");
     node("start-btn").onclick = () => runEntry(async () => openPlayer(await post("/api/sessions/random", {})));
@@ -276,8 +305,7 @@ const Room = (() => {
       return false;
     }
   }
-  return { ready: init(), fetch: api, connect, send, finish: end, closeEntry,
-    leave() { end("", true); },
+  return { ready: init(), fetch: api, connect, send, finish: end, closeEntry, leave,
     get connected() { return authenticated && socket?.readyState === WebSocket.OPEN; },
     get sessionId() { return current?.sessionId; },
     get token() { return current?.token; }, get code() { return current?.code; } };

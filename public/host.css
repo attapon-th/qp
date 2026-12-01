@@ -1,5 +1,5 @@
 /* Host (projector) page — implements the "Event Jukebox" design:
-   dark plum stage, gold = now-playing/filter-on, red-orange = count/volume,
+   dark plum stage, gold = now-playing/filter-on, red-orange = count,
    Noto Serif TC for display type, readable from across a dark venue. */
 
 :root {
@@ -44,12 +44,12 @@ html, body {
   display: grid;
   grid-template-columns: minmax(0, 1fr) clamp(176px, 24vw, 324px);
   grid-template-rows: minmax(0, 1fr) auto auto;
-  grid-template-areas: "video sidebar" "title controls" "status status";
+  grid-template-areas: "video sidebar" "title title" "status status";
   column-gap: clamp(8px, 1.25vw, 20px);
   row-gap: 8px;
   padding: clamp(8px, 1.25vw, 20px);
 }
-#stage.no-sidebar { grid-template-areas: "video video" "title controls" "status status"; }
+#stage.no-sidebar { grid-template-areas: "video video" "title title" "status status"; }
 #player-wrap { grid-area: video; min-width: 0; min-height: 0; }
 #player-status { grid-area: status; font: 500 14px/1.4 var(--sans); color: var(--warm); }
 #player-status:empty { display: none; }
@@ -57,7 +57,7 @@ html, body {
   #stage {
     grid-template-columns: minmax(0, 1fr) minmax(108px, 30vw);
     grid-template-rows: minmax(0, 1fr) minmax(0, 36%) auto auto;
-    grid-template-areas: "video video" "sidebar sidebar" "title controls" "status status";
+    grid-template-areas: "video video" "sidebar sidebar" "title title" "status status";
   }
   #stage.no-sidebar { grid-template-rows: minmax(0, 1fr) auto auto; }
   #stage .sidebar { flex-direction: row; }
@@ -96,7 +96,7 @@ html, body {
 #player-wrap:fullscreen { width: 100%; height: 100%; border: 0; border-radius: 0; background: #000; }
 #player-wrap:-webkit-full-screen { width: 100%; height: 100%; border: 0; border-radius: 0; background: #000; }
 #player-wrap.video-fullscreen { position: fixed; inset: 0; z-index: 100; border: 0; border-radius: 0; background: #000; }
-/* A remote's current selection must be visible, including the volume slider. */
+/* A remote's current selection must be visible. */
 button:focus, input:focus { outline: 3px solid var(--gold) !important; outline-offset: 3px; }
 #idle {
   position: absolute;
@@ -116,11 +116,10 @@ button:focus, input:focus { outline: 3px solid var(--gold) !important; outline-o
 
 /* ---- Playback footer ---- */
 #now-meta { grid-area: title; display: flex; align-items: center; gap: clamp(4px, 1vw, 12px); min-width: 0; }
-.now-song { min-width: 0; }
+.now-song { flex: 1; min-width: 0; }
 #now-title, #now-channel { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 #now-title { font: 700 clamp(16px, 2vw, 27px)/1.25 var(--serif); color: var(--text-hi); }
 #now-channel { font: 500 clamp(12px, 1.25vw, 16px)/1.4 var(--sans); color: var(--warm); }
-#controls { grid-area: controls; display: flex; align-items: center; justify-content: flex-end; gap: 8px; min-width: 0; }
 .player-button {
   width: 44px;
   height: 44px;
@@ -160,35 +159,6 @@ button:focus, input:focus { outline: 3px solid var(--gold) !important; outline-o
   cursor: pointer;
 }
 #confirm-exit { background: var(--red); color: var(--gold-ink); }
-.vol { display: flex; align-items: center; gap: 8px; min-width: 0; width: min(100%, 172px); color: var(--warm); }
-.vol svg { flex: 0 0 18px; }
-.vol input {
-  -webkit-appearance: none;
-  appearance: none;
-  flex: 1;
-  min-width: 0;
-  height: 44px;
-  background: linear-gradient(to right, var(--red) 0%, var(--red) var(--vol, 100%), oklch(100% 0 0 / 0.12) var(--vol, 100%)) center / 100% 4px no-repeat;
-  outline: none;
-}
-.vol input::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  width: 14px;
-  height: 14px;
-  border-radius: 50%;
-  background: oklch(97% 0.01 40);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
-  cursor: pointer;
-}
-.vol input::-moz-range-thumb {
-  width: 14px;
-  height: 14px;
-  border: none;
-  border-radius: 50%;
-  background: oklch(97% 0.01 40);
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
-  cursor: pointer;
-}
 
 /* ---- Sidebar ---- */
 .sidebar {
@@ -323,5 +293,4 @@ button:focus, input:focus { outline: 3px solid var(--gold) !important; outline-o
 
 @media (max-width: 600px) {
   .queue-head small { display: none; }
-  #stage .vol svg { display: none; }
 }

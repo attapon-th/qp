@@ -27,6 +27,7 @@
     </div></div>
     <div class="header-actions">
       <p id="connection" class="connection-dot" role="status" aria-live="polite" data-status="connecting" data-i18n-title="connecting" data-i18n-aria-label="connecting"><span class="sr-only" data-i18n="connecting"></span></p>
+      <button id="guest-settings" class="icon-button" type="button" data-i18n-title="settings" data-i18n-aria-label="settings" aria-haspopup="dialog" aria-controls="settings-drawer"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M4 6h4m4 0h8M4 12h8m4 0h4M4 18h3m4 0h9"/><circle cx="10" cy="6" r="2"/><circle cx="14" cy="12" r="2"/><circle cx="9" cy="18" r="2"/></svg></button>
     </div>
   </header>
   <aside class="player-dock" data-i18n-aria-label="nowPlaying">
@@ -83,6 +84,13 @@
       <ul id="auto-queue-list" data-i18n-aria-label="autoQueued"></ul>
     </section>
   </section>
+
+  <dialog id="settings-drawer" class="settings-drawer" aria-labelledby="settings-title">
+    <div class="drawer-heading"><h2 id="settings-title" data-i18n="settings"></h2>
+      <form method="dialog"><button class="icon-button" data-i18n-title="close" data-i18n-aria-label="close"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></form>
+    </div>
+    <button id="leave-room" type="button"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4H4v16h6m4-13 5 5-5 5m5-5H9"/></svg><span data-i18n="leaveRoom">ออกจากห้อง</span></button>
+  </dialog>
 
   <!-- Toast stack for request feedback (one card per in-flight request) -->
   <div id="toasts" class="toasts" role="status" aria-live="polite" aria-relevant="additions text"></div>

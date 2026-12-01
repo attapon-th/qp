@@ -122,6 +122,19 @@ try {
   assert.ok(created.token);
   const admin = await page(`/a?room=123&session=${created.sessionId}`);
   const guest = await page(`/guest?room=123&session=${created.sessionId}`);
+  async function leaveAndRejoin(client, settings, path) {
+    const token = await client.eval('Room.token');
+    await client.click(settings);
+    await client.wait('document.querySelector("#settings-drawer").open');
+    assert.equal(await client.eval('document.querySelector("#leave-room").textContent'), 'ออกจากห้อง');
+    await client.click('#leave-room');
+    await client.wait('location.pathname === "/" && !location.search && document.querySelector("#room-welcome") && document.body.dataset.roomActive === "false"');
+    await client.click('#open-queue-entry');
+    await client.call('Input.insertText', { text: '123' });
+    await client.key('Enter');
+    await client.wait(`location.pathname === ${JSON.stringify(path)} && document.querySelector("#connection")?.dataset.status === "connected"`);
+    assert.equal(await client.eval('Room.token'), token, 'Leaving preserves room membership for re-entry');
+  }
   assert.equal(await admin.eval('document.querySelector("#queue-panel").hidden'), false);
   assert.equal(await guest.eval('document.querySelector("#search-panel").hidden'), false);
   assert.equal(await guest.eval('document.querySelector("#admin-settings, .admin-controls, .drag-handle, .queue-more")'), null);
@@ -130,7 +143,6 @@ try {
     assert.equal(await client.eval('document.querySelectorAll(".search-modes button svg").length'), 3);
     assert.equal(await client.eval('document.querySelector("#nickname-credit").textContent.includes("by")'), true);
   }
-  await guest.wait('document.querySelectorAll("#results li").length === 5');
   await admin.click('#admin-settings');
   assert.equal(await admin.eval('document.querySelector("#settings-drawer").open'), true);
   assert.equal(await admin.eval('document.querySelector("#admin-clear").hidden'), true);
@@ -143,6 +155,9 @@ try {
   await admin.key('Escape');
   await admin.wait('!document.querySelector("#settings-drawer").open');
   assert.equal(await admin.eval('document.activeElement.id'), 'admin-settings');
+  await leaveAndRejoin(admin, '#admin-settings', '/a');
+  await leaveAndRejoin(guest, '#guest-settings', '/guest');
+  await guest.wait('document.querySelectorAll("#results li").length === 5');
   // Real requests from Guest update Admin's now-playing and queue through WS.
   for (let i = 0; i < 5; i++) {
     await guest.click(`#results li:nth-child(${i + 1}) .add-btn`, true);
@@ -264,6 +279,8 @@ try {
   await admin.click('#participants-list button[title="ให้สิทธิ์ควบคุม"]');
   await guest.wait('location.pathname === "/a" && document.querySelector("#connection")?.dataset.status === "connected" && typeof adminAuthenticated !== "undefined" && adminAuthenticated');
   assert.equal(await guest.eval('document.querySelector("#participants-tab").hidden'), false);
+  await leaveAndRejoin(guest, '#admin-settings', '/a');
+  assert.equal(await guest.eval('adminRoom.role'), 'controller');
   await admin.click('#participants-list button[title="ยกเลิกสิทธิ์ควบคุม"]');
   await guest.wait('location.pathname === "/guest" && document.querySelector("#connection")?.dataset.status === "connected"');
   assert.equal(await guest.eval('document.querySelector(".admin-controls, #participants-tab")'), null);
@@ -329,6 +346,14 @@ try {
   await playerPage.key('Escape');
   assert.equal(await playerPage.eval('document.activeElement.id'), 'open-player-entry');
   await playerPage.key('Enter');
+  assert.equal(await playerPage.eval('document.querySelector("#room-code").type'), 'number');
+  await playerPage.call('Input.insertText', {text:'45'});
+  for (const text of ['a', 'e', '.', '+', '-', '6e1']) {
+    await playerPage.call('Input.insertText', {text});
+    assert.equal(await playerPage.eval('document.querySelector("#room-code").value'), '45');
+  }
+  assert.equal(await playerPage.eval('document.querySelector("#room-join").checkValidity()'), false);
+  await playerPage.eval('document.querySelector("#room-code").value = ""');
   await playerPage.call('Input.insertText', {text:'456'});
   await playerPage.key('ArrowDown');
   assert.equal(await playerPage.eval('document.activeElement === document.querySelector("#room-join button")'), true);
@@ -349,6 +374,21 @@ try {
   await returned.call('Page.reload');
   await returned.wait('!window.playerReloadMarker && document.body?.dataset.roomActive === "true" && Room.connected');
   assert.equal(await returned.eval('Room.sessionId'), playerSession);
+  await returned.wait('!document.querySelector("#qr-card").hidden');
+  await playerPage.call('Page.bringToFront');
+  await playerPage.eval('document.querySelector("#skip").focus()');
+  await playerPage.key('ArrowRight');
+  assert.equal(await playerPage.eval('document.activeElement.id'), 'player-panels');
+  for (const [hideQr, hideQueue, nextLabel] of [
+    [true, false, 'ซ่อนคิวเพลง'], [false, true, 'ซ่อน QR และคิวเพลง'],
+    [true, true, 'แสดง QR และคิวเพลง'], [false, false, 'ซ่อน QR'],
+  ]) {
+    await playerPage.key('Enter');
+    assert.deepEqual(await playerPage.eval(`["qr-card", "player-queue-card", "player-sidebar"].map(id => document.getElementById(id).hidden)`),
+      [hideQr, hideQueue, hideQr && hideQueue]);
+    assert.equal(await playerPage.eval('document.activeElement.getAttribute("aria-label")'), nextLabel);
+    assert.equal(await returned.eval('document.querySelector("#qr-card").hidden || document.querySelector("#player-queue-card").hidden'), false);
+  }
   await playerPage.click('#exit-room');
   await playerPage.wait('document.querySelector("#exit-dialog").open');
   assert.equal(await playerPage.eval('document.activeElement.id'), 'cancel-exit');
@@ -369,6 +409,7 @@ try {
   const available = await (await fetch(base + '/api/sessions/available')).json();
   const controlPage = await page('/', false);
   await controlPage.click('#open-queue-entry');
+  assert.equal(await controlPage.eval('document.querySelector("#room-code").type'), 'number');
   await controlPage.call('Input.insertText', { text: available.codes[0] });
   await controlPage.key('Enter');
   await controlPage.wait('document.querySelector("#room-error").textContent === "ไม่มีห้องนี้"');
@@ -395,20 +436,25 @@ try {
     await randomPlayer.viewport(width);
     const geometry = await randomPlayer.eval(`(()=> {
       const box = selector => document.querySelector(selector).getBoundingClientRect().toJSON();
-      return { video: box('#player-wrap'), title: box('#now-title'), skip: box('#skip'), volume: box('#volume'),
-        controls: box('#controls'), exit: box('#exit-room'), queue: box('#player-queue-card'), meta: box('#now-meta'),
+      return { video: box('#player-wrap'), title: box('#now-title'), skip: box('#skip'), panels: box('#player-panels'),
+        exit: box('#exit-room'), queue: box('#player-queue-card'), meta: box('#now-meta'),
         width: innerWidth, height: innerHeight, scroll: document.documentElement.scrollWidth,
         titleSize: parseFloat(getComputedStyle(document.querySelector('#now-title')).fontSize) };
     })()`);
     assert.equal(geometry.scroll, geometry.width);
     assert.ok(geometry.titleSize < 44);
-    assert.ok(geometry.skip.right <= geometry.title.left && geometry.volume.right <= geometry.exit.left);
-    assert.equal(geometry.meta.y, geometry.controls.y);
+    assert.ok(geometry.skip.right <= geometry.panels.left && geometry.panels.right <= geometry.title.left && geometry.title.right <= geometry.exit.left);
+    assert.equal(geometry.panels.width, geometry.skip.width);
+    assert.equal(geometry.panels.height, geometry.skip.height);
+    assert.equal(geometry.meta.y, geometry.exit.y);
     assert.ok(geometry.video.height > geometry.height / 2);
-    assert.ok(geometry.queue.bottom <= geometry.controls.y);
-    assert.equal(await randomPlayer.eval('document.querySelector("#qr-toggle, #auto-queue-toggle")'), null);
+    assert.ok(geometry.queue.bottom <= geometry.exit.y);
+    assert.equal(await randomPlayer.eval('document.querySelector("#qr-toggle, #auto-queue-toggle, input[type=range]")'), null);
     await randomPlayer.screenshot(`player-${width}`);
   }
+  await randomPlayer.click('#player-panels');
+  await randomPlayer.click('#player-panels');
+  await randomPlayer.wait('!document.querySelector("#qr-card").hidden && document.querySelector("#player-queue-card").hidden');
   await controlPage.click('#admin-settings');
   const togglePlayerPanel = async (id) => {
     await controlPage.eval(`document.getElementById(${JSON.stringify(id)}).focus()`);
@@ -449,7 +495,7 @@ try {
       await client.screenshot(`${name}-${width}`);
     }
   }
-  console.log('PASS: real Chromium at 320/375/768/1440px; no overflow; 44px controls; touch tabs/add/menu; keyboard menus/settings; real API/WS playback, volume, move, pointer drag, immediate removal, Play Now, skip, search/modes/paging/clear/shuffle, duplicate/cooldown/error/empty feedback, scroll preservation, nickname refresh, role redirects, authenticated reconnect, ordered automatic batches/user priority, Player entry/refresh/local leave, room display toggles, and responsive playback controls and reduced motion. YouTube upstream simulated.');
+  console.log('PASS: real Chromium at 320/375/768/1440px; no overflow; 44px controls; touch tabs/add/menu; keyboard menus/settings; real API/WS playback, volume, move, pointer drag, immediate removal, Play Now, skip, search/modes/paging/clear/shuffle, duplicate/cooldown/error/empty feedback, scroll preservation, nickname refresh, role redirects and leave/re-entry for every role, authenticated reconnect, ordered automatic batches/user priority, Player entry/refresh/local leave, local and room display toggles, responsive playback controls and reduced motion. YouTube upstream simulated.');
   console.log(`Screenshots: ${artifacts}`);
 } catch (error) {
   console.error(error);
