@@ -15,7 +15,6 @@ let localPanelMode = null;
 const panelModes = [
   { showQr: true, showQueue: true, label: "showPlayerPanels" },
   { showQr: false, showQueue: true, label: "hidePlayerQr" },
-  { showQr: true, showQueue: false, label: "hidePlayerQueue" },
   { showQr: false, showQueue: false, label: "hidePlayerPanels" },
 ];
 let ws = null;
@@ -277,6 +276,7 @@ function roomPanelMode(state) {
 }
 
 function nextPanelMode() {
+  // When Admin shows only the QR, the local cycle starts by showing both panels.
   return ((localPanelMode ?? roomPanelMode(latestState)) + 1) % panelModes.length;
 }
 
@@ -284,7 +284,10 @@ function renderPlayerPanels() {
   const sidebar = document.getElementById("player-sidebar");
   const qrCard = document.getElementById("qr-card");
   const queueCard = document.getElementById("player-queue-card");
-  const { showQr, showQueue } = panelModes[localPanelMode ?? roomPanelMode(latestState)];
+  const { showQr, showQueue } = panelModes[localPanelMode] ?? {
+    showQr: latestState.showPlayerQr !== false,
+    showQueue: latestState.showPlayerQueue !== false,
+  };
   if (!showQueue && queueCard.contains(document.activeElement)) {
     panelsButton.focus();
   }

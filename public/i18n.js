@@ -7,7 +7,6 @@ const UI_MESSAGES = { th: {
   "showPlayerQueue": "แสดงคิวเพลงบนเครื่องเล่น",
   "showPlayerPanels": "แสดง QR และคิวเพลง",
   "hidePlayerQr": "ซ่อน QR",
-  "hidePlayerQueue": "ซ่อนคิวเพลง",
   "hidePlayerPanels": "ซ่อน QR และคิวเพลง",
   "playerEntry": "เครื่องเล่น",
   "queueEntry": "จัดคิว",

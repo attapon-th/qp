@@ -380,8 +380,8 @@ try {
   await playerPage.key('ArrowRight');
   assert.equal(await playerPage.eval('document.activeElement.id'), 'player-panels');
   for (const [hideQr, hideQueue, nextLabel] of [
-    [true, false, 'ซ่อนคิวเพลง'], [false, true, 'ซ่อน QR และคิวเพลง'],
-    [true, true, 'แสดง QR และคิวเพลง'], [false, false, 'ซ่อน QR'],
+    [true, false, 'ซ่อน QR และคิวเพลง'], [true, true, 'แสดง QR และคิวเพลง'],
+    [false, false, 'ซ่อน QR'], [true, false, 'ซ่อน QR และคิวเพลง'],
   ]) {
     await playerPage.key('Enter');
     assert.deepEqual(await playerPage.eval(`["qr-card", "player-queue-card", "player-sidebar"].map(id => document.getElementById(id).hidden)`),
@@ -454,7 +454,7 @@ try {
   }
   await randomPlayer.click('#player-panels');
   await randomPlayer.click('#player-panels');
-  await randomPlayer.wait('!document.querySelector("#qr-card").hidden && document.querySelector("#player-queue-card").hidden');
+  await randomPlayer.wait('document.querySelector("#player-sidebar").hidden');
   await controlPage.click('#admin-settings');
   const togglePlayerPanel = async (id) => {
     await controlPage.eval(`document.getElementById(${JSON.stringify(id)}).focus()`);
@@ -469,8 +469,13 @@ try {
   assert.equal(await returned.eval('document.querySelector("#player-sidebar").hidden'), false, 'Display settings are isolated by room');
   await togglePlayerPanel('setting-showPlayerQr');
   await randomPlayer.wait('!document.querySelector("#qr-card").hidden && document.querySelector("#player-queue-card").hidden');
+  await randomPlayer.click('#player-panels');
+  await randomPlayer.wait('!document.querySelector("#qr-card").hidden && !document.querySelector("#player-queue-card").hidden');
+  await randomPlayer.click('#player-panels');
+  await randomPlayer.wait('document.querySelector("#qr-card").hidden && !document.querySelector("#player-queue-card").hidden');
+  await controlPage.call('Page.bringToFront');
   await togglePlayerPanel('setting-showPlayerQueue');
-  await randomPlayer.wait('!document.querySelector("#player-queue-card").hidden');
+  await randomPlayer.wait('!document.querySelector("#qr-card").hidden && !document.querySelector("#player-queue-card").hidden');
   assert.equal(await controlPage.eval('document.querySelector("#setting-allowQueueJoin").getAttribute("aria-pressed")'), 'true');
   await togglePlayerPanel('setting-allowQueueJoin');
   await controlPage.wait('!adminState.allowQueueJoin');
