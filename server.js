@@ -50,7 +50,7 @@ const sessions = new Sessions({
   filterOn: false,
   moderationMode: "default",
   eventContext: "",
-  cooldownSeconds: 5,
+  cooldownSeconds: 0,
 });
 
 const app = express();
@@ -143,7 +143,7 @@ app.post("/api/sessions/join", checkAttempts, findRoom, (req, res) => {
   res.set("Cache-Control", "no-store");
   if (member?.room !== room || member.role === "player") {
     if (!room.state.allowQueueJoin) return res.status(403).json({ error: "ห้องนี้ปิดรับผู้เข้าร่วมจัดคิวใหม่" });
-    member = sessions.issue(room, "guest");
+    member = sessions.issue(room, "controller");
   }
   if (typeof req.body.name === "string" && req.body.name.trim()) member.name = req.body.name.trim().slice(0, 40);
   res.json(memberInfo(member));

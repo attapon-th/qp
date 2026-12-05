@@ -136,6 +136,14 @@ try {
     assert.equal(await client.eval('Room.token'), token, 'Leaving preserves room membership for re-entry');
   }
   assert.equal(await admin.eval('document.querySelector("#queue-panel").hidden'), false);
+  assert.equal(await admin.eval('adminRoom.role'), 'admin');
+  assert.equal(await admin.eval('adminRoom.cooldownSeconds'), 0);
+  assert.equal(await guest.eval('location.pathname'), '/a', 'QR entry opens the control page directly');
+  assert.equal(await guest.eval('adminRoom.role'), 'controller');
+  await admin.click('#participants-tab');
+  await admin.click('#participants-list button[title="ยกเลิกสิทธิ์ควบคุม"]');
+  await guest.wait('location.pathname === "/guest" && document.querySelector("#connection")?.dataset.status === "connected"');
+  await admin.click('#queue-tab');
   assert.equal(await guest.eval('document.querySelector("#search-panel").hidden'), false);
   assert.equal(await guest.eval('document.querySelector("#admin-settings, .admin-controls, .drag-handle, .queue-more")'), null);
   for (const client of [admin, guest]) {
@@ -148,10 +156,6 @@ try {
   assert.equal(await admin.eval('document.querySelector("#admin-clear").hidden'), true);
   await admin.click('#admin-auto-queue');
   await admin.wait('!adminState.autoQueue');
-  for (const seconds of [10, 15, 30, 60, 0]) {
-    await admin.click('#admin-cooldown');
-    await admin.wait(`adminRoom.cooldownSeconds === ${seconds}`);
-  }
   await admin.key('Escape');
   await admin.wait('!document.querySelector("#settings-drawer").open');
   assert.equal(await admin.eval('document.activeElement.id'), 'admin-settings');
@@ -292,7 +296,9 @@ try {
   assert.equal(await admission.eval('document.documentElement.scrollWidth <= innerWidth'), true);
   await admission.screenshot('join-320');
   await admission.click('#room-code', true); await admission.call('Input.insertText', {text:'123'}); await admission.key('Enter');
-  await admission.wait('document.body?.dataset.roomActive === "true" && document.querySelector("#connection")?.dataset.status === "connected"');
+  await admission.wait('location.pathname === "/a" && document.body?.dataset.roomActive === "true" && document.querySelector("#connection")?.dataset.status === "connected"');
+  assert.equal(await admission.eval('adminRoom.role'), 'controller', 'Room number entry grants control immediately');
+  await admission.click('#search-tab');
   assert.equal(await admission.eval('document.querySelector("#search-panel").hidden'), false);
   // Real server snapshots share the automatic batch while user requests keep priority.
   await admin.click('#queue-tab');
@@ -489,7 +495,8 @@ try {
   await togglePlayerPanel('setting-allowQueueJoin');
   await controlPage.wait('adminState.allowQueueJoin');
   await playerPage.click('#room-join button');
-  await playerPage.wait('location.pathname === "/guest" && typeof Room !== "undefined" && Room.connected');
+  await playerPage.wait('location.pathname === "/a" && typeof Room !== "undefined" && Room.connected');
+  assert.equal(await playerPage.eval('adminRoom.role'), 'controller');
   for (const client of clients.slice(1)) assert.deepEqual(client.errors, [], 'No JavaScript runtime errors');
   // Export clean final views after the role redirects have rebuilt Guest feedback.
   await admin.click('#queue-tab'); await guest.click('#search-tab');

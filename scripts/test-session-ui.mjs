@@ -208,7 +208,7 @@ first.onopen();
 assert.equal(first.sent[0].name, "ผู้ฟังเอ");
 first.onmessage({ data: JSON.stringify({ type: "auth", ok: true, role: "guest" }) });
 first.onmessage({ data: JSON.stringify({ type: "state", role: "guest", primaryAdminId: "owner" }) });
-assert.equal(guest.location.href, undefined, "later participants stay on Guest");
+assert.equal(guest.location.href, undefined, "existing Guests stay on the Guest page");
 
 const promoted = page("guest", "?room=123&session=room-id", storage, () => ({ data: member }));
 await promoted.run("Room.ready");

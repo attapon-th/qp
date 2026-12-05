@@ -60,7 +60,7 @@ There is no frontend bundler or compilation step.
 - Playback state and volume belong to the server snapshot. Player applies them
   through the IFrame API; Admin remains a controller rather than an audio source.
   New rooms start at 60% volume, applied before loading the first video, with
-  Auto Queue enabled and a five-second request cooldown.
+  Auto Queue enabled and the request cooldown set to zero.
 - Start makes a room with a random unused three-digit number in one request.
   The Player entry form appends the digits' sum without zero padding for
   `POST /api/sessions`, which creates or reuses the numbered room atomically.
@@ -68,8 +68,8 @@ There is no frontend bundler or compilation step.
   missing number. HTTP 429 carries the remaining retry time.
 - Every WebSocket authenticates a room credential before receiving a snapshot.
   The first participant joining by room number or QR becomes the primary Admin
-  atomically during admission and opens `/a`. Later participants are Guests;
-  re-entry preserves existing roles, including an offline Admin's authority.
+  atomically during admission. Later participants become Controllers on admission.
+  Both roles open `/a`. Re-entry preserves existing roles, including an offline Admin's authority.
   Check membership on every command; only Player reports completion/errors, and
   Admin grants/revokes Controller rights; Controller can only grant to a Guest
   in the same room. Admin and Player roles cannot be edited. Admin/Controller

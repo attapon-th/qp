@@ -1,7 +1,7 @@
 // Uses the shared search UI and room-scoped authoritative snapshots.
 let adminState = { nowPlaying: null, queue: [], paused: false, volume: 60 };
 let adminAuthenticated = false;
-let adminRoom = { participants: [], filterOn: false, moderationMode: "default", cooldownSeconds: 5 };
+let adminRoom = { participants: [], filterOn: false, moderationMode: "default", cooldownSeconds: 0 };
 let draggingId = null;
 const roomSettings = new Map(["allowQueueJoin", "keepQueue", "showPlayerQr", "showPlayerQueue"].map(setting =>
   [setting, document.getElementById(`setting-${setting}`)]));

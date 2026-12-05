@@ -36,8 +36,9 @@ and the queue, and can grant or revoke Controller authority; Admin authority is 
 _Avoid_: Guest, player.
 
 **Controller**:
-A participant given playback and queue-management authority by an Admin or Controller.
-A Controller can grant that authority to Guests, but cannot revoke it or change Admin/Player authority.
+A **Participant** with playback and queue-management authority, assigned automatically
+to new participants after the first **Admin** joins.
+A Controller can grant that authority to **Guests**. The Admin can also revoke it.
 _Avoid_: Primary Admin, Player.
 
 **Participant**:
@@ -140,8 +141,8 @@ mode controls specific searches. Its country preference does not limit song lang
 _Avoid_: Thai-only catalog, personal recommendations.
 
 **Request cooldown**:
-A waiting period between song-request attempts that require availability
-checks from a guest device, five seconds by default. It is not the delay until a song will play.
+A waiting period between **Song requests** from the same device that require
+availability checks. New rooms start at zero seconds.
 _Avoid_: Queue waiting time, playback delay.
 
 **Content filter**:

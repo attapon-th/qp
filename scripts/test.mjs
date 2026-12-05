@@ -188,21 +188,21 @@ try {
   assert.notEqual(roomA.code, roomB.code);
   const joinMember = async (room, token) => (await post("/api/sessions/join", { code: room.code, sessionId: room.sessionId }, token)).json();
   const [memberA, memberA2] = await Promise.all([joinMember(roomA), joinMember(roomA)]);
-  assert.deepEqual([memberA.role, memberA2.role].sort(), ["admin", "guest"], "concurrent joins assign exactly one automatic Admin");
+  assert.deepEqual([memberA.role, memberA2.role].sort(), ["admin", "controller"], "concurrent joins assign one Admin and one Controller");
   const adminB = await joinMember(roomB);
   assert.equal(adminB.role, "admin", "each room's first participant becomes its own Admin");
   const memberB = await joinMember(roomB);
-  assert.equal(memberB.role, "guest");
+  assert.equal(memberB.role, "controller");
   requestToken = memberA.token;
   const winner = [memberA, memberA2].find(member => member.role === "admin");
-  const loser = [memberA, memberA2].find(member => member.role === "guest");
+  const loser = [memberA, memberA2].find(member => member.role === "controller");
   const adminToken = winner.token;
   assert.equal((await post("/api/sessions/admin/claim", {}, loser.token)).status, 404, "manual Admin claiming has been removed");
   const ownerInfo = await (await fetch(base + "/api/info", { headers: auth(adminToken) })).json();
   assert.equal(ownerInfo.primaryAdminId, winner.memberId);
-  assert.equal((await joinMember(roomA, roomA.token)).role, "guest", "a Player token cannot replace the first Admin");
+  assert.equal((await joinMember(roomA, roomA.token)).role, "controller", "a Player token cannot replace the first Admin");
   assert.equal((await joinMember(roomA, adminToken)).role, "admin", "locked room preserves Admin credentials");
-  assert.equal((await joinMember(roomB, adminToken)).role, "guest", "cross-room token cannot grant Admin");
+  assert.equal((await joinMember(roomB, adminToken)).role, "controller", "cross-room token cannot grant Admin");
   assert.equal((await fetch(base + "/api/info", { headers: { ...auth(adminToken), "X-Session-Id": roomB.sessionId } })).status, 401);
   const info = await (await fetch(base + "/api/info", { headers: auth(roomA.token) })).json();
   assert.equal(new URL(info.guestUrl).searchParams.get("room"), roomA.code);
@@ -255,16 +255,17 @@ try {
   const otherPlayer = await socket(roomB.token);
   assert.equal(player.snapshot.autoQueue, true, "new rooms enable Auto Queue by default");
   assert.equal(otherPlayer.snapshot.autoQueue, true, "every new room starts with Auto Queue enabled");
-  assert.equal(admin.messages.at(-1).cooldownSeconds, 5, "new rooms wait five seconds between requests");
+  assert.equal(admin.messages.at(-1).cooldownSeconds, 0, "new rooms start with no request cooldown");
   send(otherPlayer, "setAutoQueue", { enabled: false });
   await waitFor(() => !otherPlayer.snapshot.autoQueue && !otherRoom.snapshot.autoQueue);
-  send(admin, "setParticipantRole", { id: loser.memberId, enabled: true });
-  await waitFor(() => guest.messages.at(-1)?.role === "controller");
+  assert.equal(guest.messages.at(-1).role, "controller");
   assert.ok(Array.isArray(guest.messages.at(-1).participants), "Controllers receive the participant roster");
   assert.equal(admin.messages.at(-1).participants.find(person => person.id === loser.memberId).role, "controller");
   assert.equal(JSON.stringify(admin.messages.at(-1).participants).includes(loser.token), false, "roster does not expose credentials");
   const delegate = await joinMember(roomA);
   const delegated = await socket(delegate.token);
+  send(admin, "setParticipantRole", { id: delegate.memberId, enabled: false });
+  await waitFor(() => delegated.messages.at(-1)?.role === "guest");
   send(guest, "setParticipantRole", { id: delegate.memberId, enabled: true });
   await waitFor(() => delegated.messages.at(-1)?.role === "controller");
   assert.equal(admin.messages.at(-1).participants.find(person => person.id === delegate.memberId).role, "controller");
@@ -310,6 +311,10 @@ try {
   await waitFor(() => !admin.snapshot.autoQueue && !player.snapshot.autoQueue);
   send(admin, "setParticipantRole", { id: loser.memberId, enabled: false });
   await waitFor(() => guest.messages.at(-1)?.role === "guest");
+  assert.equal((await joinMember(roomA, loser.token)).role, "guest", "Re-entry preserves a revoked role");
+  const otherAdmin = await socket(adminB.token);
+  send(otherAdmin, "setParticipantRole", { id: memberB.memberId, enabled: false });
+  await waitFor(() => otherRoom.messages.at(-1)?.role === "guest");
   const ownerErrors = admin.messages.filter(m => m.type === "error").length;
   send(admin, "setParticipantRole", { id: memberB.memberId, enabled: true });
   send(admin, "setParticipantRole", { id: winner.memberId, enabled: false });
@@ -319,20 +324,27 @@ try {
   send(admin, "setVolume", { volume: 100 });
   assert.equal((await post("/api/sessions/player", { code: roomA.code, password: "482691" })).status, 404);
   assert.equal((await post("/api/sessions/admin/recover", { password: "482691" }, readOnly.token)).status, 404);
-  send(admin, "setCooldown", { seconds: 0 });
-  assert.equal((await request("song0000001")).ok, true);
+  const sameDevice = "same-device";
+  assert.equal((await request("song0000001", sameDevice)).ok, true);
   const requestInA = requestToken;
   requestToken = memberB.token;
   assert.equal((await request("song0000001")).ok, true, "same song allowed across rooms");
   requestToken = requestInA;
-  for (const id of [ "song0000002", "song0000003", "song0000004"]) assert.equal((await request(id)).ok, true);
+  for (const id of ["song0000002", "song0000003", "song0000004"]) {
+    assert.equal((await request(id, sameDevice)).ok, true, "the same device can add songs back to back");
+  }
   await waitFor(() => admin.snapshot.queue.length === 3 && guest.snapshot.queue.length === 3 && player.snapshot.queue.length === 3);
   const sync = async (condition) => {
     await waitFor(() => [guest, admin, player].every((ws) => condition(ws.snapshot)));
     assert.deepEqual(guest.snapshot, admin.snapshot);
     assert.deepEqual(player.snapshot, admin.snapshot);
   };
-  assert.equal(otherRoom.messages.at(-1).cooldownSeconds, 5, "settings are room-scoped");
+  send(admin, "setCooldown", { seconds: 5 });
+  await waitFor(() => admin.messages.at(-1).cooldownSeconds === 5);
+  assert.ok((await request("song0000005", sameDevice)).retryIn > 0, "a configured cooldown applies to the same device");
+  assert.equal(otherRoom.messages.at(-1).cooldownSeconds, 0, "settings are room-scoped");
+  send(admin, "setCooldown", { seconds: 0 });
+  await waitFor(() => admin.messages.at(-1).cooldownSeconds === 0);
   assert.equal("participants" in otherRoom.messages.at(-1), false, "Guest cannot read the participant roster");
   assert.equal(otherRoom.snapshot.queue.length, 0);
   assert.equal(otherRoom.snapshot.volume, 60);
@@ -600,8 +612,8 @@ try {
     { id: `${original.id}:2`, videoId: original.videoId, failed: false },
   ] });
   assert.equal(loopRecovered.snapshot.nowPlaying.id, `${original.id}:3`);
-  const existingGuest = await joinMember(loopRoom);
-  assert.equal(existingGuest.role, "guest", "New rooms admit guests by default");
+  const existingController = await joinMember(loopRoom);
+  assert.equal(existingController.role, "controller", "New rooms admit Controllers by default");
   send(loopAdmin, "setRoomSetting", { setting: "allowQueueJoin", enabled: false });
   await waitFor(() => !loopPlayer.snapshot.allowQueueJoin);
   const numberJoin = { code: loopRoom.code };
@@ -616,14 +628,14 @@ try {
   for (const token of [loopRoom.token, otherRoomAdmin.token]) {
     assert.equal((await post("/api/sessions/join", qrJoin, token)).status, 403);
   }
-  assert.deepEqual(await (await post("/api/sessions/join", numberJoin, existingGuest.token)).json(), existingGuest);
+  assert.deepEqual(await (await post("/api/sessions/join", numberJoin, existingController.token)).json(), existingController);
   assert.equal((await joinMember(loopRoom, loopAdminToken)).role, "admin");
   const addedPlayer = await (await post("/api/sessions", { code: loopRoomEntryCode })).json();
   assert.equal(addedPlayer.role, "player");
   assert.equal(addedPlayer.sessionId, loopRoom.sessionId);
   send(loopAdmin, "setRoomSetting", { setting: "allowQueueJoin", enabled: true });
   await waitFor(() => loopPlayer.snapshot.allowQueueJoin);
-  assert.equal((await joinMember(loopRoom)).role, "guest", "Reopening restores new participant admission");
+  assert.equal((await joinMember(loopRoom)).role, "controller", "Reopening restores new participant admission");
   const lostAfterRestart = await socket();
   send(lostAfterRestart, "auth", { token: roomA.token, sessionId: roomA.sessionId, completed });
   await waitFor(() => lostAfterRestart.messages.some(msg => msg.type === "auth" && !msg.ok));

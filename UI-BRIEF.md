@@ -28,8 +28,8 @@ routing audio to the venue AV system.
   - 🛡 **Filter pill** — toggles the LLM content filter ON/OFF live; has an
     "on" (highlighted) state and a small warning hint ("no LLM key — accepts all")
     when it's ON but unconfigured.
-  - ⏱ **Cooldown pill** — shows the per-guest request cooldown ("Cooldown: 5s" by default
-    or "Cooldown: OFF"); clicking cycles presets 0 / 5 / 10 / 15 / 30 / 60 s.
+  - ⏱ **Cooldown pill** — shows the request cooldown, defaulting to 0 seconds.
+    Clicking cycles presets 0 / 5 / 10 / 15 / 30 / 60 s.
   - 🔊 volume slider.
 
 **Sidebar**
