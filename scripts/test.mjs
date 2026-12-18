@@ -159,7 +159,7 @@ async function request(videoId, clientId = videoId) {
 try {
   start();
   await ready();
-  for (const path of ["/", "/host.html", "/a", "/admin", "/admin.html", "/guest", "/g", "/explore"]) {
+  for (const path of ["/", "/player", "/host.html", "/a", "/admin", "/admin.html", "/guest", "/g", "/explore"]) {
     assert.equal((await fetch(base + path)).status, 200, path);
   }
   const oldAdmin = await fetch(base + "/admin?room=123&session=test", { redirect: "manual" });

@@ -4,7 +4,7 @@ import { readFileSync } from "node:fs";
 import { createContext, runInContext } from "node:vm";
 const source = ["i18n.js", "session.js"].map(file => readFileSync(new URL(`../public/${file}`, import.meta.url), "utf8")).join("\n");
 
-function page(screen, search, storage, respond, tabStorage = new Map()) {
+function page(screen, search, storage, respond, tabStorage = new Map(), pathname = "/") {
   const nodes = new Map();
   function node(id) {
     if (!nodes.has(id)) {
@@ -29,7 +29,7 @@ function page(screen, search, storage, respond, tabStorage = new Map()) {
   let time = 0;
   const sockets = [];
   const context = createContext({
-    URLSearchParams, location: { search, protocol: "http:", host: "localhost", reload() {}, replace(url) { this.href = url; } },
+    URLSearchParams, location: { pathname, search, protocol: "http:", host: "localhost", reload() {}, replace(url) { this.href = url; } },
     history: { replaceState(_state, _title, url) { this.url = url; } },
     document: { body: { dataset: { screen }, prepend() {}, append() {} }, getElementById: node, createElement: () => node("panel"), querySelectorAll: () => [] },
     localStorage: { getItem: key => storage.get(key), setItem: (key, value) => storage.set(key, value), removeItem: key => storage.delete(key) },
@@ -170,6 +170,18 @@ const full = page("player", "", new Map(), () => ({ status: 409, data: { error: 
 await full.nodes.get("start-btn").onclick();
 assert.match(full.nodes.get("room-error").textContent, /ห้องเต็ม/);
 assert.equal(full.nodes.get("start-btn").disabled, false);
+
+const direct = page("player", "", new Map(), (path, body) => {
+  assert.equal(path, "/api/sessions/random");
+  assert.deepEqual(body, {});
+  return { data: playerMember };
+}, new Map(), "/player");
+assert.equal(await direct.run("Room.ready"), true);
+assert.equal(direct.requests.length, 1);
+assert.equal(direct.nodes.get("room-content").hidden, false);
+assert.equal(direct.history.url, "/?room=123&session=room-id");
+direct.run("Room.leave()");
+assert.equal(direct.history.url, "/");
 
 const storage = new Map([["guestNickname", "ผู้ฟังเอ"]]);
 const firstAdmin = page("guest", "?room=123&session=room-id", storage, path => {

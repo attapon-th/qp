@@ -424,6 +424,15 @@ try {
   await controlPage.click('#open-player-entry');
   assert.equal(await controlPage.eval('document.querySelector("#room-join button").disabled'), false);
 
+  const directPlayer = await page('/', false);
+  await directPlayer.call('Page.navigate', { url: base + '/player' });
+  await directPlayer.wait('typeof Room !== "undefined" && Room.connected && !document.querySelector("#qr-card").hidden');
+  const directSession = await directPlayer.eval('Room.sessionId');
+  await directPlayer.eval('window.playerReloadMarker = true');
+  await directPlayer.call('Page.reload');
+  await directPlayer.wait('!window.playerReloadMarker && typeof Room !== "undefined" && Room.connected');
+  assert.equal(await directPlayer.eval('Room.sessionId'), directSession, 'Refreshing direct entry keeps the same room');
+
   const randomPlayer = await page('/', false);
   await randomPlayer.click('#start-btn', true);
   await randomPlayer.wait('Room.connected && !document.querySelector("#qr-card").hidden');

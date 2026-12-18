@@ -32,7 +32,7 @@ There is no frontend bundler or compilation step.
 | `src/state.js` | `JukeboxState`: authoritative queue, current track, history, pause state, volume |
 | `src/youtube.js` | YouTube search/video recommendations, country charts, oEmbed checks, watch-page metadata |
 | `src/moderation.js` | Retained LLM content filter; paused and outside current development |
-| `public/host.*` | Player at `/`: YouTube IFrame, welcome entry, QR visibility and room exit |
+| `public/host.*` | Player at `/` and direct start at `/player`: YouTube IFrame, welcome entry, QR visibility and room exit |
 | `public/guest.*` | Public search, Explore, song requests, queue display at `/guest` and `/explore` |
 | `public/admin.*` | Authorized remote controls and queue editing at `/a`; reuses Guest search/request scripts |
 | `public/i18n.js` | Shared UI dictionary and `t()` interpolation |

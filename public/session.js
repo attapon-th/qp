@@ -217,11 +217,14 @@ const Room = (() => {
     if (mode) roomCodeInput.focus();
   }
   async function runEntry(action, mode) {
-    if (busy || Date.now() < Math.max(retryUntil, mode === "queue" ? queueRetryUntil : 0)) return;
+    if (busy || Date.now() < Math.max(retryUntil, mode === "queue" ? queueRetryUntil : 0)) return false;
     busy = true;
     countdown();
     node("room-error").textContent = "";
-    try { await action(); } catch (error) {
+    try {
+      await action();
+      return true;
+    } catch (error) {
       node("room-error").textContent = error.status ? error.message : t("networkError");
       if (mode === "queue" && error.status === 410) {
         missingRoomMessage = error.message;
@@ -231,18 +234,22 @@ const Room = (() => {
         const wait = error.status === 429 && Number.isFinite(seconds) && seconds > 0 ? seconds : 5;
         retryUntil = Date.now() + wait * 1000;
       }
+      return false;
     } finally {
       busy = false;
       countdown();
     }
   }
-  function openPlayer(member) {
+  function openPlayer(member, onJoined) {
     remember(member);
     setEntryMode(null);
     roomCodeInput.value = "";
     applyState({ role: "player" });
     history.replaceState(null, "", url("player"));
-    Room.onJoined?.(); // Keep the creation gesture in this document for browser audio.
+    onJoined?.(); // Keep the creation gesture in this document for browser audio.
+  }
+  function startRandomRoom(onJoined) {
+    return runEntry(async () => openPlayer(await post("/api/sessions/random", {}), onJoined));
   }
   joinFormNode.onsubmit = (event) => {
     event.preventDefault();
@@ -256,7 +263,7 @@ const Room = (() => {
     return runEntry(async () => {
       if (entryMode === "player") {
         const sum = [...code].reduce((total, digit) => total + Number(digit), 0);
-        openPlayer(await post("/api/sessions", { code: `${code}${sum}` }));
+        openPlayer(await post("/api/sessions", { code: `${code}${sum}` }), Room.onJoined);
         return;
       }
       remember(await post("/api/sessions/join", { code }, saved(code, null, false)));
@@ -272,7 +279,7 @@ const Room = (() => {
     };
     playerEntry.onclick = () => setEntryMode("player");
     queueEntry.onclick = () => setEntryMode("queue");
-    node("start-btn").onclick = () => runEntry(async () => openPlayer(await post("/api/sessions/random", {})));
+    node("start-btn").onclick = () => startRandomRoom(Room.onJoined);
     node("start-btn").focus();
   }
   function closeEntry() {
@@ -284,7 +291,7 @@ const Room = (() => {
   }
   async function init() {
     const code = params.get("room");
-    if (!code) return false;
+    if (!code) return isPlayer && /^\/player\/?$/i.test(location.pathname) && startRandomRoom();
     const id = params.get("session") || undefined;
     const token = saved(code, id, screen === "player");
     try {

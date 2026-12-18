@@ -1,6 +1,7 @@
 // Event Music System — projector QR jukebox.
 //
-//   /        -> host page (project this; shows QR + player + queue)
+//   /        -> host page and room entry
+//   /player  -> start a random room and open the Player
 //   /guest   -> guest page (phones open this via the QR code)
 //
 // Flow when a guest requests a song:
@@ -299,7 +300,7 @@ const GUEST_PAGE = versionedPage("guest.html");
 const ADMIN_PAGE = versionedPage("admin.html");
 app.get("/a", (_req, res) => res.set("Cache-Control", "no-cache").type("html").send(ADMIN_PAGE));
 app.get(["/admin", "/admin.html"], (req, res) => res.redirect(302, req.originalUrl.replace(/^\/admin(?:\.html)?/, "/a")));
-app.get(["/", "/host.html"], (_req, res) => res.set("Cache-Control", "no-cache").type("html").send(HOST_PAGE));
+app.get(["/", "/player", "/host.html"], (_req, res) => res.set("Cache-Control", "no-cache").type("html").send(HOST_PAGE));
 app.get("/g", (req, res) => res.redirect(302, req.originalUrl.replace(/^\/g\/?(?=\?|$)/i, "/guest")));
 app.get(["/guest", "/guest.html", "/explore"], (_req, res) => res.set("Cache-Control", "no-cache").type("html").send(GUEST_PAGE));
 
