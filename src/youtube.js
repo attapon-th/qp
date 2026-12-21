@@ -299,3 +299,68 @@ export async function fetchVideoDetails(videoId, { timeoutMs = 5000 } = {}) {
     clearTimeout(timer);
   }
 }
+
+// Parses a pasted YouTube / YouTube Music link into a single video ID.
+// Returns { videoId } or { error } (error is a Thai message for the operator).
+const YOUTUBE_HOSTS = new Set(["youtube.com", "m.youtube.com", "music.youtube.com", "youtu.be"]);
+export function parseYouTubeLink(input) {
+  const text = String(input || "").trim();
+  let url;
+  try {
+    url = new URL(/^https?:\/\//i.test(text) ? text : "https://" + text);
+  } catch {
+    return { error: "ลิงก์ไม่ถูกต้อง" };
+  }
+  if (!["http:", "https:"].includes(url.protocol)) return { error: "ลิงก์ไม่ถูกต้อง" };
+  const host = url.hostname.toLowerCase().replace(/^www\./, "");
+  if (!YOUTUBE_HOSTS.has(host)) return { error: "ลิงก์ไม่ใช่ YouTube หรือ YouTube Music" };
+  const isShort = host === "youtu.be";
+  const segments = url.pathname.split("/").filter(Boolean);
+  let videoId;
+  if (isShort) videoId = segments[0];
+  else if (url.pathname === "/watch") videoId = url.searchParams.get("v");
+  else if (["shorts", "embed", "live", "v"].includes(segments[0])) videoId = segments[1];
+  if (!videoId) {
+    return url.searchParams.get("list") || segments[0] === "playlist"
+      ? { error: "รองรับเฉพาะลิงก์เพลงรายเพลง ไม่รองรับลิงก์เพลย์ลิสต์" }
+      : { error: "ไม่พบรหัสวิดีโอในลิงก์นี้" };
+  }
+  if (!/^[A-Za-z0-9_-]{11}$/.test(videoId)) return { error: "รหัสวิดีโอในลิงก์ไม่ถูกต้อง" };
+  return { videoId };
+}
+
+// Song metadata for a video via YouTube's oEmbed endpoint (no API key, no watch-page scrape).
+// Returns { ok: true, song } or { ok: false, reason }.
+export async function fetchSongInfo(videoId, { timeoutMs = 5000 } = {}) {
+  const url =
+    "https://www.youtube.com/oembed?url=" +
+    encodeURIComponent("https://youtu.be/" + videoId) +
+    "&format=json";
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    const res = await fetch(url, { headers: { "User-Agent": UA }, signal: controller.signal });
+    if (res.status === 401) return { ok: false, reason: "วิดีโอนี้ไม่อนุญาตให้เล่นแบบฝัง" };
+    if (res.status === 404 || res.status === 400)
+      return { ok: false, reason: "วิดีโอนี้เป็นส่วนตัว ถูกลบ หรือไม่มีอยู่" };
+    if (!res.ok) return { ok: false, reason: "ไม่สามารถดึงข้อมูลจากลิงก์นี้ได้ กรุณาลองใหม่" };
+    const data = await res.json();
+    const title = typeof data.title === "string" ? data.title.trim() : "";
+    if (!title) return { ok: false, reason: "ไม่สามารถดึงข้อมูลจากลิงก์นี้ได้ กรุณาลองใหม่" };
+    return {
+      ok: true,
+      song: {
+        videoId,
+        title: title.slice(0, 500),
+        channel: typeof data.author_name === "string" ? data.author_name.slice(0, 200) : "",
+        duration: "",
+        thumbnail: typeof data.thumbnail_url === "string" && /^https:\/\/[^\s"<>]+$/.test(data.thumbnail_url)
+          ? data.thumbnail_url : null,
+      },
+    };
+  } catch {
+    return { ok: false, reason: "ไม่สามารถดึงข้อมูลจากลิงก์นี้ได้ กรุณาลองใหม่" };
+  } finally {
+    clearTimeout(timer);
+  }
+}

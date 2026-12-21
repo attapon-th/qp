@@ -107,6 +107,11 @@ There is no frontend bundler or compilation step.
   and 16px search inputs. Wrap long result metadata inside its shrinking flex column.
   Keep room presentation controls in Admin settings.
   Admin cooldown shows its value in the button. `/g` redirects to `/guest` with queries intact.
+- Admin search (`/a`) accepts pasted YouTube/YouTube Music watch, short, shorts, embed
+  and live links. `/api/resolve` reads title/channel/thumbnail via oEmbed. The result is
+  shown as a preview card like a search result; the + button queues it through `/api/request`,
+  so cooldown and playability checks still apply. Pasting never queues automatically. Playlists and
+  other hosts are rejected. Guest search is unchanged and treats links as plain text.
 - Explore shows a shuffled country chart without category buttons, paged from one response in
   five-song batches. Search mode buttons control specific searches.
   Auto Queue uses regular YouTube WEB watch recommendations based on the latest

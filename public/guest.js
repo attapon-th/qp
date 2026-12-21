@@ -124,8 +124,60 @@ document.getElementById("search-form").addEventListener("submit", (e) => {
   doSearch(qEl.value.trim());
 });
 
+// Admin page only: a pasted YouTube / YouTube Music link is resolved and shown as a
+// preview card, like a search result. The admin adds it with the + button.
+// Plain text keeps the normal search.
+const YOUTUBE_LINK_RE = /\b(?:youtube\.com|youtu\.be)\b/i;
+function isAdminPage() { return document.body.dataset.admin === "true"; }
+// A link is one whitespace-free token that is either an http(s) URL or mentions YouTube.
+// Anything else (including free text that happens to mention YouTube) stays a search.
+function looksLikeLink(text) {
+  return !/\s/.test(text) && (/^https?:\/\//i.test(text) || YOUTUBE_LINK_RE.test(text));
+}
+
+let linkPending = null;
+async function addFromLink(link) {
+  if (linkPending === link) return; // ignore a repeated submit of the same link while it resolves
+  linkPending = link;
+  try {
+    await queueFromLink(link);
+  } finally {
+    linkPending = null;
+  }
+}
+
+async function queueFromLink(link) {
+  qEl.blur();
+  const gen = ++browse.gen;
+  browse.pending = [];
+  resultsEl.innerHTML = "";
+  sugSection.classList.add("hidden");
+  moreBtn.classList.add("hidden");
+  backToExploreBtn.classList.remove("hidden");
+  updateClearSearch();
+  setStatus(t("Checking link…"));
+  let song;
+  try {
+    const res = await fetch("/api/resolve?url=" + encodeURIComponent(link));
+    const data = await res.json().catch(() => ({}));
+    if (browse.gen !== gen) return;
+    if (!res.ok) throw new Error(data.error || t("Couldn't read that link."));
+    song = data.song;
+  } catch (err) {
+    if (browse.gen === gen) setStatus("😕 " + err.message);
+    return;
+  }
+  if (browse.gen !== gen) return;
+  // Preview only: queueing happens through the card's + button, which uses requestSong
+  // and therefore the normal cooldown, duplicate, and playability checks.
+  setStatus("");
+  resultsEl.innerHTML = "";
+  resultsEl.appendChild(resultCard(song));
+}
+
 async function doSearch(q) {
   if (!q) return backToExplore(); // empty submit restores explore
+  if (isAdminPage() && looksLikeLink(q)) return addFromLink(q);
 
   qEl.blur();
   const gen = ++browse.gen;

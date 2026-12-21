@@ -46,6 +46,8 @@ globalThis.fetch = async (url, options) => {
       writeFileSync(new URL('./request-started', import.meta.url), 'yes');
       await new Promise(resolve => setTimeout(resolve, 200));
     } else await new Promise(resolve => setTimeout(resolve, 15));
+    if (String(url).includes('privat00001')) return new Response('Not Found', { status: 404 });
+    if (String(url).includes('link0000001')) return Response.json({ title: 'Linked Song', author_name: 'Linked Artist', thumbnail_url: 'https://example.com/linked.jpg' });
     return new Response('{}');
   }
   if (!String(url).includes('youtube.com/youtubei')) return realFetch(url, options);
@@ -215,6 +217,16 @@ try {
   assert.equal(info.moderationMode, "default");
   assert.equal((await (await fetch(base + "/api/search?q=Bruno%20Mars")).json()).results[0].title, "Bruno Mars");
   assert.equal((await (await fetch(base + "/api/browse?q=__hits")).json()).results[0].title, "Thailand chart");
+  const resolve = async (url) => fetch(base + "/api/resolve?url=" + encodeURIComponent(url));
+  for (const link of ["https://www.youtube.com/watch?v=link0000001&t=9", "https://youtu.be/link0000001", "https://music.youtube.com/watch?v=link0000001"]) {
+    const res = await resolve(link);
+    assert.equal(res.status, 200, link);
+    assert.deepEqual((await res.json()).song, { videoId: "link0000001", title: "Linked Song", channel: "Linked Artist", duration: "", thumbnail: "https://example.com/linked.jpg" });
+  }
+  assert.equal((await resolve("https://www.youtube.com/watch?v=privat00001")).status, 422, "private/deleted video reports a readable error");
+  assert.equal((await resolve("https://www.youtube.com/playlist?list=PL123")).status, 400, "playlist links are rejected");
+  assert.equal((await resolve("https://example.com/watch?v=link0000001")).status, 400, "non-YouTube hosts are rejected");
+  assert.equal((await resolve("")).status, 400, "empty link is rejected");
   const karaoke = (await (await fetch(base + "/api/search?q=Bruno%20Mars&mode=karaoke")).json()).results;
   assert.equal(karaoke.length, 2, "karaoke excludes live streams and non-video results");
   assert.equal(karaoke[0].title, "Bruno Mars karaoke");

@@ -166,7 +166,10 @@ const UI_MESSAGES = { th: {
   "wait": "กรุณารอ {seconds} วินาที",
   "filter": "ตัวกรอง: {label}",
   "cooldown": "เวลารอ: {seconds} วินาที",
-  "requester": "เพิ่มโดย: {name}"
+  "requester": "เพิ่มโดย: {name}",
+  "searchOrPasteLink": "ค้นหาเพลงหรือวางลิงก์ YouTube…",
+  "Checking link…": "กำลังตรวจสอบลิงก์…",
+  "Couldn't read that link.": "อ่านลิงก์ไม่สำเร็จ"
 } };
 const UI_LANGUAGE = "th";
 function t(key, values = {}) {

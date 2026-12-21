@@ -9,7 +9,7 @@ RUN apk add --no-cache tzdata \
 WORKDIR /app
 
 # Install dependencies first (better layer caching).
-COPY package.json bun.lockb* ./
+COPY bunfig.toml package.json bun.lock* ./
 RUN bun install --frozen-lockfile --production
 
 # App source.

@@ -18,7 +18,7 @@ import express from "express";
 import { WebSocketServer } from "ws";
 import QRCode from "qrcode";
 
-import { searchYouTube, fetchChartHits, checkPlayable, durationSeconds } from "./src/youtube.js";
+import { searchYouTube, fetchChartHits, checkPlayable, durationSeconds, parseYouTubeLink, fetchSongInfo } from "./src/youtube.js";
 import { updateAutoQueue } from "./src/auto-queue.js";
 import { Sessions } from "./src/sessions.js";
 import { detectLanIp } from "./src/net.js";
@@ -224,6 +224,20 @@ app.get("/api/search", async (req, res) => {
     res.json({ results });
   } catch (err) {
     res.status(502).json({ error: "ค้นหาไม่สำเร็จ กรุณาลองใหม่" });
+  }
+});
+
+// Admin pastes a YouTube / YouTube Music link: resolve it to song metadata.
+// Nothing is queued here; the client submits the result through /api/request.
+app.get("/api/resolve", async (req, res) => {
+  const parsed = parseYouTubeLink(req.query.url);
+  if (parsed.error) return res.status(400).json({ error: parsed.error });
+  try {
+    const info = await fetchSongInfo(parsed.videoId, youtubeOptions);
+    if (!info.ok) return res.status(422).json({ error: info.reason });
+    res.json({ song: info.song });
+  } catch {
+    res.status(502).json({ error: "ไม่สามารถดึงข้อมูลจากลิงก์นี้ได้ กรุณาลองใหม่" });
   }
 });
 

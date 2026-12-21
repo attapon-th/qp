@@ -118,13 +118,15 @@ window.onYouTubeIframeAPIReady = function () {
   player = new YT.Player("player", {
     height: "100%",
     width: "100%",
-    playerVars: { autoplay: 1, controls: 1, rel: 0, modestbranding: 1, playsinline: 1 },
+    playerVars: { autoplay: 1, controls: 1, rel: 0, modestbranding: 1, playsinline: 1, cc_load_policy: 0 },
     events: {
       onReady: () => {
         playerReady = true;
         player.getIframe().setAttribute("allow", "autoplay; fullscreen");
         // Keep D-pad navigation in our controls rather than the cross-origin iframe.
         player.getIframe().setAttribute("tabindex", "-1");
+        // Turn off captions: remove the caption modules so they never show, even if the viewer's account enables them.
+        try { player.unloadModule?.("captions"); player.unloadModule?.("cc"); } catch {}
         syncPlayer();
       },
       onAutoplayBlocked: () => {
