@@ -124,8 +124,13 @@ There is no frontend bundler or compilation step.
   recovery and preserve the existing playback-error and watchdog handling.
 - Disconnect keeps cached playback running. Player reconciles finished item IDs
   before accepting a reconnect snapshot. A missing room drains its cached queue
-  without recycling played songs before returning to welcome. Explicit room closure stops immediately;
-  opening another Player never takes over or stops existing Players.
+  without recycling played songs before resuming with a replacement room. Explicit
+  room closure stops immediately. Opening another Player never takes over or stops
+  existing Players.
+- The welcome route restores the last Player or control room identified by room
+  number and Session ID. Only Player saves room settings and its local panel mode.
+  Restoring a live room uses server state. A replacement Player room starts with an
+  empty queue and the saved settings. Explicit leave cancels automatic entry.
 - Preserve the current YouTube iframe and controls. The multi-monitor hover-overlay
   issue is deferred; do not recreate the iframe per song or use deprecated `autohide`.
 - All pages share the install manifest and qp assets. Install UI belongs to the

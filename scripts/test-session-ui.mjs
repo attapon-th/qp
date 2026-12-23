@@ -276,9 +276,12 @@ assert.equal(player.history.url, "/");
 
 for (const viaHttp of [false, true]) {
   const lostStorage = new Map([[playerKey, "player-token"]]);
-  const lost = page("player", "?room=123&session=room-id", new Map(), path => path === "/api/state"
-    ? { status: 401, data: { code: "SESSION_INVALID", error: "ห้องหาย" } }
-    : { data: { ...member, token: "player-token", role: "player" } }, lostStorage);
+  const replacement = { ...playerMember, token: "new-token", sessionId: "new-session" };
+  const resumeStorage = new Map();
+  const lost = page("player", "?room=123&session=room-id", resumeStorage, path => {
+    if (path === "/api/state") return { status: 401, data: { code: "SESSION_INVALID", error: "ห้องหาย" } };
+    return { data: path === "/api/sessions/resume" ? replacement : playerMember };
+  }, lostStorage);
   await lost.run("Room.ready");
   lost.run("Room.connect({ authData: () => ({completed:[{id:'song-id',videoId:'song0000001',failed:false}]}), onUnavailable(message) { globalThis.lostMessage = message; return true; }, onEnd() { globalThis.ended = true; } })");
   lost.sockets[0].onopen();
@@ -291,12 +294,63 @@ for (const viaHttp of [false, true]) {
   assert.equal(lost.run("Room.connected"), false);
   assert.equal(lost.run("Room.send({type:'ended'})"), false);
   assert.equal(lost.timers.length, 0, "Do not keep retrying a room confirmed missing");
-  lost.run("Room.finish(lostMessage)");
+  await lost.run("Room.finish(lostMessage)");
   assert.equal(lost.run("ended"), true);
   assert.equal(lostStorage.has(playerKey), false);
-  assert.equal(lost.nodes.get("room-content").hidden, true);
-  assert.equal(lost.history.url, "/");
+  assert.equal(lost.nodes.get("room-content").hidden, false);
+  assert.equal(lost.history.url, "/?room=123&session=new-session");
 }
+
+const playerResume = new Map();
+const played = page("player", "", playerResume, () => ({ data: playerMember }));
+await played.nodes.get("start-btn").onclick();
+played.run("Room.playerLayout = 2; Room.savePlayerSettings({ volume: 42, autoQueue: false });");
+let offline = true;
+const reopened = page("player", "", playerResume, (path, body, headers) => {
+  assert.equal(path, "/api/sessions/resume");
+  assert.equal(headers.Authorization, undefined, "A new window has no previous Player credential");
+  assert.deepEqual(body, { code: "123", sessionId: "room-id", settings: { volume: 42, autoQueue: false } });
+  if (offline) throw new Error("offline");
+  return { data: { ...playerMember, sessionId: "replacement-id" } };
+});
+assert.equal(await reopened.run("Room.ready"), false);
+assert.equal(JSON.parse(playerResume.get("music-last-room")).sessionId, "room-id");
+reopened.run("Room.onJoined = () => { globalThis.openedAfterRetry = true; };");
+offline = false;
+reopened.advance(3000);
+await new Promise(resolve => setImmediate(resolve));
+assert.equal(reopened.run("Room.sessionId"), "replacement-id");
+assert.equal(reopened.run("openedAfterRetry"), true);
+assert.equal(reopened.run("Room.playerLayout"), 2);
+assert.equal(JSON.parse(playerResume.get("music-player-settings")).sessionId, "replacement-id");
+reopened.run("Room.leave()");
+const afterLeave = page("player", "", playerResume, () => assert.fail("Explicit leave must disable automatic entry"));
+assert.equal(await afterLeave.run("Room.ready"), false);
+assert.equal(afterLeave.run("Room.playerLayout"), 2);
+
+const controlResume = new Map();
+const controlEntry = page("admin", "?room=123&session=room-id", controlResume,
+  () => ({ data: { ...member, role: "admin" } }));
+assert.equal(await controlEntry.run("Room.ready"), true);
+const controlLaunch = page("player", "", controlResume, () => assert.fail("The launch page must open the control screen"));
+assert.equal(await controlLaunch.run("Room.ready"), false);
+assert.equal(controlLaunch.location.href, "/a?room=123&session=room-id");
+const controlOffline = page("admin", "?room=123&session=room-id", controlResume, () => { throw new Error("offline"); });
+assert.equal(await controlOffline.run("Room.ready"), false);
+assert.equal(controlOffline.location.href, undefined);
+const expiredControl = page("admin", "?room=123&session=room-id", controlResume, (path, body, headers) => {
+  assert.equal(path, "/api/sessions/join");
+  assert.deepEqual(body, { code: "123", sessionId: "room-id" });
+  assert.equal(headers.Authorization, "Bearer member-token");
+  return { status: 410, data: { error: "ห้องหมดอายุ" } };
+});
+assert.equal(await expiredControl.run("Room.ready"), false);
+assert.equal(expiredControl.location.href, "/?roomUnavailable=1");
+assert.equal(controlResume.has("music-last-room"), false);
+const notice = page("player", "?roomUnavailable=1", controlResume, () => assert.fail("Missing control rooms must not trigger room creation"));
+assert.equal(await notice.run("Room.ready"), false);
+assert.match(notice.nodes.get("room-error").textContent, /ไม่พบห้องคุมเพลงเดิม/);
+assert.equal(notice.history.url, "/");
 
 // Player tabs use independent storage, and leaving is entirely local.
 const sharedStorage = new Map();

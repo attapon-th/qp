@@ -41,6 +41,31 @@ export class Sessions {
     return room;
   }
 
+  resumePlayerRoom(code, sessionId, settings) {
+    const existing = this.get(code, sessionId);
+    if (existing) return existing;
+
+    this.prune();
+    // Concurrent resumes of the same expired session share one replacement.
+    for (const room of this.rooms.values()) {
+      if (room.resumedFrom?.id === sessionId && room.resumedFrom.code === code) return room;
+    }
+    const [replacementCode] = this.rooms.has(code) ? this.availableCodes(1) : [code];
+    const room = this.create(replacementCode, { reuse: false });
+    if (!room) return null;
+
+    room.resumedFrom = { code, id: sessionId };
+    room.state.setVolume(settings.volume);
+    room.state.setAutoQueue(settings.autoQueue);
+    for (const setting of ["keepQueue", "showPlayerQr", "showPlayerQueue", "allowQueueJoin"]) {
+      room.state.setRoomSetting(setting, settings[setting]);
+    }
+    if (Number.isInteger(settings.cooldownSeconds) && settings.cooldownSeconds >= 0 && settings.cooldownSeconds <= 300) {
+      room.cooldownSeconds = settings.cooldownSeconds;
+    }
+    return room;
+  }
+
   get(code, id) {
     const room = this.rooms.get(code);
     if (!room) return null;

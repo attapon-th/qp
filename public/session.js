@@ -53,6 +53,25 @@ const Room = (() => {
   const key = (id, player) => `music-session:${id}:${player ? "player" : "member"}`;
   const credentialStorage = (player) => player ? sessionStorage : localStorage;
   if (isPlayer) localStorage.removeItem("music-last-player");
+  const resumeKey = "music-last-room";
+  const playerSettingsKey = "music-player-settings";
+  const playerLayoutKey = "music-player-layout";
+  function readStored(key) {
+    try { return JSON.parse(localStorage.getItem(key)); } catch { return null; }
+  }
+  function lastRoom() {
+    const room = readStored(resumeKey);
+    return room && ["player", "admin"].includes(room.screen) &&
+      typeof room.code === "string" && /^[1-9][0-9]{2}$/.test(room.code) &&
+      typeof room.sessionId === "string" && room.sessionId ? room : null;
+  }
+  function isLastRoom(screen, sessionId) {
+    const room = lastRoom();
+    return room?.screen === screen && room.sessionId === sessionId;
+  }
+  function forgetRoom(screen, sessionId) {
+    if (isLastRoom(screen, sessionId)) localStorage.removeItem(resumeKey);
+  }
   function saved(code, id, player) {
     const knownId = id || localStorage.getItem(`music-room:${code}`);
     return knownId ? credentialStorage(player).getItem(key(knownId, player)) : null;
@@ -63,6 +82,11 @@ const Room = (() => {
     stopped = false;
     credentialStorage(member.role === "player").setItem(key(member.sessionId, member.role === "player"), member.token);
     localStorage.setItem(`music-room:${member.code}`, member.sessionId);
+    if (member.role === "player" || privileged()) {
+      localStorage.setItem(resumeKey, JSON.stringify({
+        code: member.code, sessionId: member.sessionId, screen: member.role === "player" ? "player" : "admin",
+      }));
+    }
   }
   function url(target) {
     return `${target === "player" ? "/" : target === "admin" ? "/a" : "/guest"}?room=${current.code}&session=${current.sessionId}`;
@@ -70,6 +94,7 @@ const Room = (() => {
   const privileged = () => ["admin", "controller"].includes(current?.role);
   function routeForRole() {
     if ((screen === "guest" && privileged()) || (screen === "admin" && !privileged())) {
+      if (screen === "admin") forgetRoom(screen, current.sessionId);
       handlers?.onEnd?.();
       location.replace(url(privileged() ? "admin" : "guest"));
       return false;
@@ -107,8 +132,20 @@ const Room = (() => {
     if (screen === "player") history.replaceState(null, "", "/");
   }
   function leave() {
+    forgetRoom(screen, current?.sessionId);
     end("", isPlayer);
-    if (!isPlayer) location.replace("/");
+    if (!isPlayer) location.replace(lastRoom() ? "/?welcome=1" : "/");
+  }
+  function returnFromAdmin(sessionId) {
+    forgetRoom("admin", sessionId);
+    location.replace("/?roomUnavailable=1");
+  }
+  function finishUnavailable(message) {
+    const member = current;
+    end(message);
+    if (isPlayer && member && isLastRoom(screen, member.sessionId)) {
+      return resumePlayer(member, Room.onJoined);
+    }
   }
   function unavailable(message) {
     authenticated = false;
@@ -118,7 +155,8 @@ const Room = (() => {
       socket?.close();
       if (handlers.onUnavailable(message)) return;
     }
-    end(message);
+    if (screen === "admin" && current) returnFromAdmin(current.sessionId);
+    finishUnavailable(message);
   }
   async function api(path, options = {}, token = current?.token, sessionId = current?.sessionId) {
     const response = await fetch(path, { ...options, cache: "no-store", headers: {
@@ -128,7 +166,9 @@ const Room = (() => {
     } });
     const data = await response.json();
     if (!response.ok) {
-      if (data.code === "SESSION_INVALID" && current) unavailable(data.error);
+      if (data.code === "SESSION_INVALID" && current && current.token === token && current.sessionId === sessionId) {
+        unavailable(data.error);
+      }
       const error = new Error(data.error || data.reason || t("roomActionFailed"));
       error.status = response.status;
       error.retryIn = data.retryIn;
@@ -157,6 +197,8 @@ const Room = (() => {
         return;
       }
       if (msg.type === "sessionEnded") {
+        if (screen === "admin") returnFromAdmin(current.sessionId);
+        else forgetRoom(screen, current.sessionId);
         end(msg.error || t("roomUnavailable"));
         return;
       }
@@ -216,14 +258,14 @@ const Room = (() => {
     countdown();
     if (mode) roomCodeInput.focus();
   }
-  async function runEntry(action, mode) {
+  async function runEntry(action, mode, isRetry = false) {
     if (busy || Date.now() < Math.max(retryUntil, mode === "queue" ? queueRetryUntil : 0)) return false;
+    clearTimeout(retry);
     busy = true;
     countdown();
     node("room-error").textContent = "";
     try {
-      await action();
-      return true;
+      return (await action(isRetry)) !== false;
     } catch (error) {
       node("room-error").textContent = error.status ? error.message : t("networkError");
       if (mode === "queue" && error.status === 410) {
@@ -233,6 +275,9 @@ const Room = (() => {
         const seconds = Number(error.retryIn);
         const wait = error.status === 429 && Number.isFinite(seconds) && seconds > 0 ? seconds : 5;
         retryUntil = Date.now() + wait * 1000;
+      }
+      if (mode === "resume" && (!error.status || error.status === 429 || error.status >= 500)) {
+        retry = setTimeout(() => runEntry(action, mode, true), Math.max(3000, retryUntil - Date.now()));
       }
       return false;
     } finally {
@@ -250,6 +295,19 @@ const Room = (() => {
   }
   function startRandomRoom(onJoined) {
     return runEntry(async () => openPlayer(await post("/api/sessions/random", {}), onJoined));
+  }
+  function resumePlayer({ code, sessionId }, onJoined) {
+    return runEntry(async (isRetry) => {
+      if (!isLastRoom("player", sessionId)) return false;
+      const stored = readStored(playerSettingsKey);
+      const settings = stored?.sessionId === sessionId ? stored.settings : undefined;
+      const member = await post("/api/sessions/resume", { code, sessionId, settings }, saved(code, sessionId, true), sessionId);
+      if (member.sessionId !== sessionId) {
+        sessionStorage.removeItem(key(sessionId, true));
+        if (settings) localStorage.setItem(playerSettingsKey, JSON.stringify({ sessionId: member.sessionId, settings }));
+      }
+      openPlayer(member, onJoined || (isRetry ? Room.onJoined : undefined));
+    }, "resume");
   }
   joinFormNode.onsubmit = (event) => {
     event.preventDefault();
@@ -290,9 +348,27 @@ const Room = (() => {
     return true;
   }
   async function init() {
-    const code = params.get("room");
-    if (!code) return isPlayer && /^\/player\/?$/i.test(location.pathname) && startRandomRoom();
-    const id = params.get("session") || undefined;
+    let code = params.get("room");
+    let id = params.get("session") || undefined;
+    const last = lastRoom();
+    if (!code && location.pathname === "/" && (params.has("roomUnavailable") || params.has("welcome"))) {
+      if (params.has("roomUnavailable")) node("room-error").textContent = t("controlRoomUnavailable");
+      history.replaceState(null, "", "/");
+      return false;
+    }
+    if (!code && isPlayer && /^\/player\/?$/i.test(location.pathname)) return startRandomRoom();
+    if (!code && isPlayer && last?.screen === "admin") {
+      location.replace(`/a?room=${last.code}&session=${encodeURIComponent(last.sessionId)}`);
+      return false;
+    }
+    if (isPlayer && last?.screen === "player" && (!code || (code === last.code && id === last.sessionId))) {
+      return resumePlayer(last);
+    }
+    if (!code && screen === "admin" && last?.screen === "admin") {
+      ({ code, sessionId: id } = last);
+      roomCodeInput.value = code;
+    }
+    if (!code) return false;
     const token = saved(code, id, screen === "player");
     try {
       if (screen === "player") {
@@ -307,12 +383,28 @@ const Room = (() => {
       history.replaceState(null, "", url(screen));
       return true;
     } catch (error) {
+      if (screen === "admin" && error.status === 410) {
+        returnFromAdmin(id || localStorage.getItem(`music-room:${code}`));
+        return false;
+      }
       node("room-error").textContent = error.message;
-      if (!error.status) retry = setTimeout(() => location.reload(), 3000);
+      if (!error.status || error.status >= 500 || error.status === 429) {
+        retry = setTimeout(() => location.reload(), Math.max(3000, (error.retryIn || 0) * 1000));
+      }
       return false;
     }
   }
-  return { ready: init(), fetch: api, connect, send, finish: end, closeEntry, leave,
+  return { ready: init(), fetch: api, connect, send, finish: finishUnavailable, closeEntry, leave,
+    savePlayerSettings(settings) {
+      if (!current || !isLastRoom("player", current.sessionId)) return;
+      const value = JSON.stringify({ sessionId: current.sessionId, settings });
+      if (localStorage.getItem(playerSettingsKey) !== value) localStorage.setItem(playerSettingsKey, value);
+    },
+    get playerLayout() { return readStored(playerLayoutKey); },
+    set playerLayout(mode) {
+      if (mode === null) localStorage.removeItem(playerLayoutKey);
+      else localStorage.setItem(playerLayoutKey, JSON.stringify(mode));
+    },
     get connected() { return authenticated && socket?.readyState === WebSocket.OPEN; },
     get sessionId() { return current?.sessionId; },
     get token() { return current?.token; }, get code() { return current?.code; } };

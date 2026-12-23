@@ -12,6 +12,7 @@ let appliedPaused = null;
 let latestState = { nowPlaying: null, queue: [] };
 let qrReady = false;
 let localPanelMode = null;
+let hasRoomSnapshot = false;
 const panelModes = [
   { showQr: true, showQueue: true, label: "showPlayerPanels" },
   { showQr: false, showQueue: true, label: "hidePlayerQr" },
@@ -93,8 +94,15 @@ function connectWs() {
       if (recovering) return;
       if (pendingCompletion && (pendingCompletion.id !== msg.state.nowPlaying?.id ||
           pendingCompletion.videoId !== msg.state.nowPlaying?.videoId)) pendingCompletion = null;
-      if (roomPanelMode(latestState) !== roomPanelMode(msg.state)) localPanelMode = null;
+      if (hasRoomSnapshot && roomPanelMode(latestState) !== roomPanelMode(msg.state)) {
+        localPanelMode = null;
+        Room.playerLayout = null;
+      }
+      hasRoomSnapshot = true;
       latestState = msg.state;
+      const { volume, autoQueue, keepQueue, showPlayerQr, showPlayerQueue, allowQueueJoin } = latestState;
+      Room.savePlayerSettings({ volume, autoQueue, keepQueue, showPlayerQr, showPlayerQueue, allowQueueJoin,
+        cooldownSeconds: msg.cooldownSeconds });
       render(); syncPlayer();
     },
     onOffline() {
@@ -476,6 +484,7 @@ function wireControls() {
   document.getElementById("skip").onclick = () => send({ type: "skip" });
   panelsButton.onclick = () => {
     localPanelMode = nextPanelMode();
+    Room.playerLayout = localPanelMode;
     render();
   };
   exitButton.onclick = () => {
@@ -516,7 +525,9 @@ function openPlayer() {
   autoplayBlocked = false;
   document.getElementById("playpause").classList.remove("needs-play");
   qrReady = false;
-  localPanelMode = null;
+  const savedPanelMode = Room.playerLayout;
+  localPanelMode = Number.isInteger(savedPanelMode) && panelModes[savedPanelMode] ? savedPanelMode : null;
+  hasRoomSnapshot = false;
   document.getElementById("player-status").textContent = "";
   document.getElementById("player-room-label").textContent = t("roomCode", { code: Room.code });
   currentVideoId = null;

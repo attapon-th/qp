@@ -113,9 +113,11 @@ try {
     await client.call('Page.addScriptToEvaluateOnNewDocument', { source: 'window.testSockets = []; const NativeSocket = window.WebSocket; window.WebSocket = class extends NativeSocket { constructor(...args) { super(...args); window.testSockets.push(this); } };' });
     await client.viewport(375);
     await client.call('Page.navigate', { url: base + path });
-    await client.wait(joined
-      ? 'document.body?.dataset.roomActive === "true" && document.querySelector("#connection")?.dataset.status === "connected"'
-      : 'document.querySelector("#room-join") && document.body?.dataset.roomActive === "false"');
+    if (joined !== null) {
+      await client.wait(joined
+        ? 'document.body?.dataset.roomActive === "true" && document.querySelector("#connection")?.dataset.status === "connected"'
+        : 'document.querySelector("#room-join") && document.body?.dataset.roomActive === "false"');
+    }
     return client;
   }
   const created = await (await fetch(base + '/api/sessions', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ code: '1236' }) })).json();
@@ -506,6 +508,39 @@ try {
   await playerPage.click('#room-join button');
   await playerPage.wait('location.pathname === "/a" && typeof Room !== "undefined" && Room.connected');
   assert.equal(await playerPage.eval('adminRoom.role'), 'controller');
+
+  await controlPage.eval('Room.send({type:"setVolume", volume:31}); Room.send({type:"setAutoQueue", enabled:false});');
+  await randomPlayer.wait('latestState.volume === 31 && !latestState.autoQueue');
+  await randomPlayer.click('#player-panels');
+  await randomPlayer.click('#player-panels');
+  await randomPlayer.wait('document.querySelector("#player-sidebar").hidden');
+  const originalSession = await randomPlayer.eval('Room.sessionId');
+  const originalPlayerToken = await randomPlayer.eval('Room.token');
+  const originalAdminToken = await controlPage.eval('Room.token');
+  const reopenedPlayer = await page('/', null, randomPlayer.browserContextId);
+  await reopenedPlayer.wait('typeof Room !== "undefined" && Room.connected');
+  assert.equal(await reopenedPlayer.eval('Room.sessionId'), originalSession);
+  assert.notEqual(await reopenedPlayer.eval('Room.token'), originalPlayerToken, 'A fresh window gets its own Player credential');
+  assert.equal(await reopenedPlayer.eval('document.querySelector("#player-sidebar").hidden'), true);
+  const reopenedControl = await page('/', true, controlPage.browserContextId);
+  assert.equal(await reopenedControl.eval('location.pathname'), '/a');
+  assert.equal(await reopenedControl.eval('Room.token'), originalAdminToken);
+  assert.equal(await reopenedControl.eval('adminState.volume'), 31, 'Control page loads the current server state');
+
+  for (const client of [randomPlayer, reopenedPlayer, controlPage, reopenedControl]) {
+    await client.call('Page.navigate', { url: base + '/explore' });
+    await client.wait('location.pathname === "/explore" && document.readyState === "complete"');
+  }
+  const closed = await fetch(base + '/api/sessions/close', { method: 'POST', headers: { Authorization: 'Bearer ' + originalPlayerToken } });
+  assert.equal(closed.status, 200);
+  const recoveredPlayer = await page('/', null, randomPlayer.browserContextId);
+  await recoveredPlayer.wait('typeof Room !== "undefined" && Room.connected && latestState.volume === 31');
+  assert.notEqual(await recoveredPlayer.eval('Room.sessionId'), originalSession);
+  assert.equal(await recoveredPlayer.eval('Room.code'), randomCode);
+  assert.equal(await recoveredPlayer.eval('!latestState.autoQueue && document.querySelector("#player-sidebar").hidden'), true);
+  const missingControl = await page('/', null, controlPage.browserContextId);
+  await missingControl.wait('location.pathname === "/" && !location.search && document.querySelector("#room-error")?.textContent.includes("ไม่พบห้องคุมเพลงเดิม")');
+  assert.equal(await missingControl.eval('localStorage.getItem("music-last-room")'), null);
   for (const client of clients.slice(1)) assert.deepEqual(client.errors, [], 'No JavaScript runtime errors');
   // Export clean final views after the role redirects have rebuilt Guest feedback.
   await admin.click('#queue-tab'); await guest.click('#search-tab');

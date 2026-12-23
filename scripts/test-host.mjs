@@ -96,6 +96,7 @@ for (const earlyReady of [false, true]) {
   });
   context.Room = {
     ready: Promise.resolve(true), token: "test-token", connected: true,
+    savePlayerSettings(settings) { this.settings = settings; },
     fetch: async () => ({ code: "123", guestUrl: "http://localhost/guest", filterOn: false, moderationMode: "default" }),
     send(message) { if (!this.connected) return false; messages.push(message); return true; },
     finish(message) { this.token = null; context.roomFinished = message; context.stopLocalPlayer(); },

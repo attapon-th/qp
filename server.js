@@ -108,13 +108,13 @@ function requireMember(req, res, next) {
 function memberInfo(member) {
   return { code: member.room.code, sessionId: member.room.id, token: member.token, role: member.role, memberId: member.id };
 }
-function openPlayer(room, res) {
+function openPlayer(room, res, existingMember) {
   room.onMembersChange = () => broadcastState(room);
   room.state.onChange = () => {
     broadcastState(room);
     updateAutoQueue(room, () => sessions.get(room.code, room.id) === room, youtubeOptions);
   };
-  res.set("Cache-Control", "no-store").json(memberInfo(sessions.issue(room, "player")));
+  res.set("Cache-Control", "no-store").json(memberInfo(existingMember || sessions.issue(room, "player")));
 }
 app.get("/api/sessions/available", (_req, res) => {
   res.set("Cache-Control", "no-store").json({ codes: sessions.availableCodes(2) });
@@ -137,6 +137,18 @@ app.post("/api/sessions", checkAttempts, requirePlayerCode, (req, res) => {
   const room = sessions.create(req.roomCode);
   if (!room) return res.status(409).json({ error: "ห้องเต็ม กรุณาลองใหม่ภายหลัง" });
   openPlayer(room, res);
+});
+app.post("/api/sessions/resume", checkAttempts, (req, res) => {
+  const { code, sessionId, settings = {} } = req.body || {};
+  if (typeof code !== "string" || !/^[1-9][0-9]{2}$/.test(code) ||
+      typeof sessionId !== "string" || !/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(sessionId) ||
+      !settings || typeof settings !== "object" || Array.isArray(settings)) {
+    return fail(req, res, 400, "ข้อมูลห้องเดิมไม่ถูกต้อง");
+  }
+  const room = sessions.resumePlayerRoom(code, sessionId, settings);
+  if (!room) return res.status(409).json({ error: "ห้องเต็ม กรุณาลองใหม่ภายหลัง" });
+  const member = sessions.authenticate(tokenFrom(req), room.id);
+  openPlayer(room, res, member?.role === "player" ? member : undefined);
 });
 app.post("/api/sessions/join", checkAttempts, findRoom, (req, res) => {
   const room = req.room;

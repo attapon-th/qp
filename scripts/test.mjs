@@ -596,6 +596,30 @@ try {
   assert.equal(new Set(autoAssigned.map(room => room.code)).size, autoAssigned.length);
   assert.ok(autoAssigned.every(room => /^[1-9][0-9]{2}$/.test(room.code) && room.role === "player"));
 
+  const settings = { volume: 23, autoQueue: false, keepQueue: true, showPlayerQr: false,
+    showPlayerQueue: false, allowQueueJoin: false, cooldownSeconds: 18 };
+  const resumeBody = { code: randomRoom.code, sessionId: randomRoom.sessionId, settings };
+  const liveResume = await (await post("/api/sessions/resume", resumeBody, randomRoom.token)).json();
+  assert.equal(liveResume.token, randomRoom.token);
+  const livePlayer = await socket(liveResume.token);
+  assert.equal(livePlayer.snapshot.volume, 60, "Saved settings never overwrite a live room");
+  assert.equal((await post("/api/sessions/close", {}, randomRoom.token)).status, 200);
+  const occupied = await (await post("/api/sessions/random", { code: randomRoom.code })).json();
+  const resumes = await Promise.all([1, 2].map(async () => {
+    const response = await post("/api/sessions/resume", resumeBody);
+    assert.equal(response.status, 200);
+    return response.json();
+  }));
+  assert.equal(resumes[0].sessionId, resumes[1].sessionId, "Concurrent resume shares one replacement");
+  assert.notEqual(resumes[0].code, occupied.code, "An unrelated room at the old number is left alone");
+  const restored = await socket(resumes[0].token);
+  for (const [name, value] of Object.entries(settings)) {
+    assert.equal(name === "cooldownSeconds" ? restored.messages.at(-1)[name] : restored.snapshot[name], value);
+  }
+  assert.deepEqual(restored.snapshot.queue, []);
+  assert.equal(restored.snapshot.nowPlaying, null);
+  assert.equal((await post("/api/sessions/join", { code: randomRoom.code, sessionId: randomRoom.sessionId })).status, 410);
+
   const loopRoom = autoAssigned[0];
   const loopAdminToken = (await joinMember(loopRoom)).token;
   const loopAdmin = await socket(loopAdminToken);
